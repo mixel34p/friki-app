@@ -11,7 +11,7 @@ Disallow: /create-tierlist
 Disallow: /edit-tierlist
 Disallow: /library
 Disallow: /chat
-Disallow: /connections
+Disallow: /messages
 Disallow: /compare
 Disallow: /debates/create
 

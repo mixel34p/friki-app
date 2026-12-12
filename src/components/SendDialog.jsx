@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { getShareContacts, sendToChats } from '../lib/chatShareService'
+import { getShareContacts, sendSummary, sendToChats } from '../lib/chatShareService'
 import './SendDialog.css'
 
 const Icon = ({ d, size = 18, width = 2 }) => (
@@ -62,7 +62,7 @@ export default function SendDialog({ open, onClose, item, accent = 'var(--brand-
 
     useEffect(() => {
         if (!notice) return undefined
-        const timer = window.setTimeout(() => setNotice(''), 2200)
+        const timer = window.setTimeout(() => setNotice(''), Math.max(2200, notice.length * 70))
         return () => window.clearTimeout(timer)
     }, [notice])
 
@@ -98,13 +98,15 @@ export default function SendDialog({ open, onClose, item, accent = 'var(--brand-
         setSending(true)
         try {
             const recipients = (contacts || []).filter(person => selected.includes(person.id))
-            await sendToChats({ recipients, item, message })
-            setSentIds(current => [...current, ...selected])
-            const names = recipients.map(person => person.display_name || person.username)
-            setNotice(names.length === 1 ? `Enviado a ${names[0]}` : `Enviado a ${names.length} personas`)
-            setSelected([]); setMessage('')
-        } catch {
-            setNotice('No se pudo enviar. Inténtalo de nuevo.')
+            const results = await sendToChats({ recipients, item, message })
+            const sent = results.filter(result => result.ok).map(result => result.recipientId)
+            setSentIds(current => [...current, ...sent])
+            setNotice(sendSummary(recipients, results))
+            // Quien ha fallado se queda elegido, por si quieres reintentar.
+            setSelected(current => current.filter(id => !sent.includes(id)))
+            if (sent.length === recipients.length) setMessage('')
+        } catch (error) {
+            setNotice(error.readable ? error.message : 'No se pudo enviar. Inténtalo de nuevo.')
         } finally {
             setSending(false)
         }

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SiKofi } from 'react-icons/si'
 import { useAuth } from '../context/AuthContext'
+import { useMessages } from '../context/messagesStore'
 import { supabase } from '../lib/supabase'
 import { getAccentTextColor, getVisibleAccentColor } from '../lib/colorContrast'
 import { hasCustomAvatar } from '../lib/avatar'
@@ -23,6 +24,7 @@ const Icon = ({ name }) => {
     search: <><circle cx="10.8" cy="10.8" r="7.3"/><path d="m16.2 16.2 4.3 4.3"/></>,
     share: <><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></>,
     activity: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></>,
+    messages: <path d="M20.5 11.6a8.2 8.2 0 0 1-8.5 7.9 9 9 0 0 1-3.5-.7L3.5 20.5l1.6-4.2a7.5 7.5 0 0 1-1.6-4.7A8.2 8.2 0 0 1 12 3.7a8.2 8.2 0 0 1 8.5 7.9z"/>,
     more: <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     close: <><path d="m18 6-12 12M6 6l12 12"/></>,
     logout: <><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></>,
@@ -132,6 +134,8 @@ function MoreMenu({ profile, image, username, accentColor, onSignOut, accounts =
 
 export default function Layout() {
   const { user, profile, signOut, accounts, rememberCurrentAccount, switchAccount } = useAuth()
+  const { unread: unreadChats } = useMessages()
+  const unreadMessages = unreadChats.messages + unreadChats.requests
   const location = useLocation()
   const navigate = useNavigate()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -191,6 +195,7 @@ export default function Layout() {
   const handleSignOut = async () => {
     setMoreOpen(false)
     const nextProfile = await signOut()
+    if (nextProfile === false) return
     // Si quedaba otra cuenta guardada se pasa a ella; si no, a iniciar sesión.
     if (nextProfile?.username) {
       sessionStorage.setItem('geeksphere.account-switched-toast', `@${nextProfile.username}`)
@@ -303,6 +308,9 @@ export default function Layout() {
           <Link className={`sidebar-link ${active('/activity') ? 'active current-page' : ''}`} to="/activity" aria-label="Actividad" aria-current={active('/activity') ? 'page' : undefined}>
             <Icon name="activity"/><span>Actividad</span>{unreadCount > 0 && <span className="sidebar-unread">{unreadCount > 99 ? '99+' : unreadCount}</span>}
           </Link>
+          <Link className={`sidebar-link ${active('/messages') ? 'active current-page' : ''}`} to="/messages" aria-label={unreadMessages ? `Mensajes, ${unreadMessages} sin leer` : 'Mensajes'} aria-current={active('/messages') ? 'page' : undefined}>
+            <Icon name="messages"/><span>Mensajes</span>{unreadMessages > 0 && <span className="sidebar-unread">{unreadMessages > 99 ? '99+' : unreadMessages}</span>}
+          </Link>
         </nav>
 
         <Link className={`sidebar-link sidebar-profile ${isProfilePage ? 'active current-page' : ''}`} to={profilePath} aria-label="Mi perfil" aria-current={isProfilePage ? 'page' : undefined}>
@@ -332,6 +340,12 @@ export default function Layout() {
             </Link>
           </div>}
           {user && <div className="mobile-topbar-anchor">
+            <Link className={`mobile-topbar-button ${active('/messages') ? 'active' : ''}`} to="/messages" aria-label={unreadMessages ? `Mensajes, ${unreadMessages} sin leer` : 'Mensajes'} aria-current={active('/messages') ? 'page' : undefined}>
+              <Icon name="messages" />
+              {unreadMessages > 0 && <i className="mobile-topbar-unread-dot" />}
+            </Link>
+          </div>}
+          {user && <div className="mobile-topbar-anchor">
             <button className={`mobile-topbar-button ${moreOpen ? 'active' : ''}`} type="button" aria-label="Abrir menú" aria-expanded={moreOpen} aria-haspopup={isPwa ? 'dialog' : undefined} aria-controls={isPwa && moreOpen ? 'pwa-more-menu' : undefined} onClick={toggleMoreMenu}><Icon name="more"/></button>
             {moreOpen && !isPwa && <section className="sidebar-popover mobile-topbar-popover mobile-topbar-menu" aria-label="Menú">{moreMenu}</section>}
           </div>}
@@ -357,7 +371,7 @@ export default function Layout() {
         </>}
       </nav>
 
-      <main className={`main ${['/terms', '/privacy', '/community-guidelines'].includes(location.pathname) ? 'legal-main' : ''} ${location.pathname === '/onboarding' ? 'onboarding-main' : ''} ${location.pathname === '/invite' ? 'invite-main' : ''} ${isProfilePage ? 'profile-main' : ''} ${isWorkPage ? 'work-main' : ''} ${['/discover/anime', '/discover/games', '/discover/manga', '/discover/lists'].includes(location.pathname) ? 'discover-works-main' : ''} ${location.pathname === '/discover/spaces' || location.pathname === '/spaces/explore' ? 'spaces-explore-main' : ''} ${location.pathname === '/spaces' ? 'my-spaces-main' : ''} ${/^\/reviews\/[^/]+/.test(location.pathname) ? 'review-detail-main' : ''} ${/^\/posts\/[^/]+$/.test(location.pathname) ? 'post-detail-main' : ''} ${/^\/lists\/[^/]+$/.test(location.pathname) ? 'list-detail-main' : ''} ${location.pathname === '/share' ? 'share-main' : ''}`}><Outlet /></main>
+      <main className={`main ${['/terms', '/privacy', '/community-guidelines'].includes(location.pathname) ? 'legal-main' : ''} ${location.pathname === '/onboarding' ? 'onboarding-main' : ''} ${location.pathname === '/invite' ? 'invite-main' : ''} ${isProfilePage ? 'profile-main' : ''} ${isWorkPage ? 'work-main' : ''} ${['/discover/anime', '/discover/games', '/discover/manga', '/discover/lists'].includes(location.pathname) ? 'discover-works-main' : ''} ${location.pathname === '/discover/spaces' || location.pathname === '/spaces/explore' ? 'spaces-explore-main' : ''} ${location.pathname === '/spaces' ? 'my-spaces-main' : ''} ${active('/messages') ? 'messages-main' : ''} ${/^\/reviews\/[^/]+/.test(location.pathname) ? 'review-detail-main' : ''} ${/^\/posts\/[^/]+$/.test(location.pathname) ? 'post-detail-main' : ''} ${/^\/lists\/[^/]+$/.test(location.pathname) ? 'list-detail-main' : ''} ${location.pathname === '/share' ? 'share-main' : ''}`}><Outlet /></main>
 
       {listsOpen && <ListsEntryModal onClose={() => setListsOpen(false)} />}
       {moreOpen && user && isPwa && <PwaMoreDrawer contentRef={moreMenuContentRef} returnFocusRef={moreTriggerRef} onClose={closeMoreMenu} style={themeStyle}>{moreMenu}</PwaMoreDrawer>}

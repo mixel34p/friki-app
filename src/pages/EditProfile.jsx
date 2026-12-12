@@ -737,6 +737,7 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
 
     const handleSignOut = async () => {
         const nextProfile = await signOut()
+        if (nextProfile === false) return
         if (nextProfile?.username) {
             sessionStorage.setItem('geeksphere.account-switched-toast', `@${nextProfile.username}`)
             window.location.assign(`/profile/${encodeURIComponent(nextProfile.username)}`)
@@ -795,6 +796,7 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                         <button type="button" className={`ep-settings-nav-item ${activeSection === 'photos' ? 'active' : ''}`} onClick={() => setActiveSection('photos')}>Personalización</button>
                         <button type="button" className={`ep-settings-nav-item ${activeSection === 'blocked' ? 'active' : ''}`} onClick={() => setActiveSection('blocked')}>Bloqueados y silenciados</button>
                         <button type="button" className={`ep-settings-nav-item ep-settings-nav-account ${activeSection === 'account' ? 'active' : ''}`} onClick={() => setActiveSection('account')}>Cuenta</button>
+                        <button type="button" className="ep-settings-nav-item" onClick={() => navigate('/messages?ajustes=1')}>Mensajes</button>
                     </aside>
 
                     <div className="ep-settings-editor">

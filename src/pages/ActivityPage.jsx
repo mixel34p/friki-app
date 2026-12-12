@@ -24,8 +24,7 @@ function notificationTarget(item) {
   if (item.resource_type === 'tierlist' || item.type === 'like_tierlist') return item.resource_id ? `/tierlist/${item.resource_id}` : '/home'
   if (item.resource_type === 'review' || item.type === 'like_review' || item.type === 'comment_review') return item.resource_id ? `/reviews/${item.resource_id}` : '/home'
   if (item.type === 'like' || item.type === 'comment') return item.resource_id ? `/lists/${item.resource_id}` : '/home'
-  if (item.type === 'connection_request') return '/connections?tab=requests'
-  if (item.type === 'connection_accepted') return item.resource_id ? `/chat/${item.resource_id}` : '/chat'
+  if (item.type === 'connection_request' || item.type === 'connection_accepted') return '/messages'
   return '/home'
 }
 

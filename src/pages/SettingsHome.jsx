@@ -10,6 +10,7 @@ const groups = [
     { to: '/settings/profile', title: 'Perfil', description: 'Cambia tu foto, biografía, favoritos y estilo del perfil.' },
   ] },
   { title: 'Privacidad', options: [
+    { to: '/messages?ajustes=1', title: 'Mensajes', description: '«Visto», «escribiendo», frase de recuperación y dispositivos.' },
     { to: '/settings/blocked', title: 'Usuarios bloqueados', description: 'Consulta y gestiona las cuentas que has bloqueado.' },
   ] },
   { title: 'Cuenta', options: [

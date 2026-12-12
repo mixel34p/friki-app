@@ -191,11 +191,12 @@ const GifItem = memo(function GifItem({ gif, onSelectGifRef }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Main EmojiPicker
 // ─────────────────────────────────────────────────────────────────────────────
-export default function EmojiPicker({ onSelect, onSelectGif, onClose, style, disableMediaTabs = false, isOpen = true, currentSpaceId = null }) {
+export default function EmojiPicker({ onSelect, onSelectGif, onClose, style, disableMediaTabs = false, isOpen = true, currentSpaceId = null, standardOnly = false }) {
     const { user } = useAuth();
     const [customEmojisGrouped, setCustomEmojisGrouped] = useState([]);
     const [recentEmojis, setRecentEmojis] = useState(() => {
-        try { return JSON.parse(localStorage.getItem('friki_recent_emojis') || '[]'); } catch { return []; }
+        // standardOnly: sin los emojis de los Espacios (en los mensajes privados no se podrían mostrar).
+        try { return JSON.parse(localStorage.getItem('friki_recent_emojis') || '[]').filter(emoji => !standardOnly || emoji.isStandard); } catch { return []; }
     });
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
@@ -242,7 +243,7 @@ export default function EmojiPicker({ onSelect, onSelectGif, onClose, style, dis
 
     // ── Load custom emojis from joined spaces and the current space ──
     useEffect(() => {
-        if (!user || !isOpen) return;
+        if (!user || !isOpen || standardOnly) return;
         let active = true;
         setLoading(true);
         (async () => {

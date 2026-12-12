@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import DefaultAvatar from '../components/DefaultAvatar'
+import SendDialog from '../components/SendDialog'
 import { AlignmentIcon } from '../components/AlignmentBoard'
 import { listTypeLabel } from '../lib/listTypes'
 import { hasCustomAvatar } from '../lib/avatar'
@@ -205,6 +206,7 @@ export default function Profile() {
     const [isFollowing, setIsFollowing] = useState(false)
     const [isFollowedBy, setIsFollowedBy] = useState(false)
     const [loading, setLoading] = useState(true)
+    const [sendOpen, setSendOpen] = useState(false)
     const [followsModal, setFollowsModal] = useState({ isOpen: false, type: 'followers' })
     const [isPlaying, setIsPlaying] = useState(false)
     const audioRef = useRef(null)
@@ -688,6 +690,11 @@ export default function Profile() {
         <div className={`profile-page${profile.theme_color || profile.banner_color || bannerColors ? ' profile-themed' : ''}${isStandalonePwa && isOtherProfile ? ' pwa-visited-profile' : ''}${isClosingPwaProfile ? ' is-closing' : ''}`} style={{ ...profileColors, ...getProfileTypography(profile.name_font, profile.bio_font) }}>
             <SEO title={`${profile.display_name || profile.username} (@${profile.username})`} description={`Perfil de ${profile.display_name || profile.username} en GeekSphere.`} />
 
+            <SendDialog open={sendOpen} onClose={() => setSendOpen(false)} accent={profile.theme_color || 'var(--brand-primary)'} item={{
+                kind: 'profile', id: profile.id, path: `/profile/${profile.username}`, title: profile.display_name || profile.username, meta: `@${profile.username}`,
+                image: hasCustomAvatar(profile.avatar_url) ? profile.avatar_url : null, shareText: `El perfil de ${profile.display_name || profile.username} en GeekSphere`,
+            }} />
+
             {/* Mobile Topbar */}
             <div className={`profile-mobile-nav ${isScrolled ? 'scrolled' : ''}`}>
                 {!isOwnProfileFromNav && <button className="profile-mobile-back" onClick={handleProfileBack}>
@@ -759,6 +766,7 @@ export default function Profile() {
                                                     <IconEdit /> Editar perfil
                                                 </button>
                                             ) : (
+                                                <>
                                                 <button
                                                     className={`btn profile-follow-button ${isFollowing ? 'btn-secondary' : 'btn-primary'}${isFollowing && isFollowedBy ? ' profile-friends-button' : ''}`}
                                                     onClick={handleFollow}
@@ -768,7 +776,14 @@ export default function Profile() {
                                                         : <><IconUserPlus /> {followLabel}</>
                                                     }
                                                 </button>
+                                                {user && <button type="button" className="btn btn-secondary profile-follow-button profile-message-button" onClick={() => navigate(`/messages?to=${profile.id}`)} aria-label={`Enviar un mensaje a ${profile.display_name || profile.username}`} title="Enviar mensaje">
+                                                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.5 11.6a8.2 8.2 0 0 1-8.5 7.9 9 9 0 0 1-3.5-.7L3.5 20.5l1.6-4.2a7.5 7.5 0 0 1-1.6-4.7A8.2 8.2 0 0 1 12 3.7a8.2 8.2 0 0 1 8.5 7.9z" /></svg>
+                                                </button>}
+                                                </>
                                             )}
+                                            <button type="button" className="btn btn-secondary profile-follow-button profile-message-button" onClick={() => setSendOpen(true)} aria-label="Enviar o compartir este perfil" title="Compartir perfil">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" /></svg>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
 import { invitationFromSearch, readInvitation, rememberInvitation, setInvitationFollow } from '../lib/invitations'
 
@@ -16,6 +16,13 @@ export function AuthProvider({ children }) {
     const [profile, setProfile] = useState(null)
     const [loading, setLoading] = useState(true)
     const [accounts, setAccounts] = useState(readSavedAccounts)
+    const signOutGuard = useRef(null)
+
+    /** Se ejecuta antes de cerrar sesión (los mensajes privados borran aquí sus claves). Si devuelve false, se cancela. */
+    const registerSignOutGuard = useCallback(guard => {
+        signOutGuard.current = guard
+        return () => { if (signOutGuard.current === guard) signOutGuard.current = null }
+    }, [])
 
     const saveAccount = useCallback((session, accountProfile) => {
         if (!session?.user) return
@@ -250,8 +257,10 @@ export function AuthProvider({ children }) {
      * - scope 'local' para no echar a esa cuenta de sus otros dispositivos;
      * - la cuenta sale de la lista de cuentas guardadas;
      * - si hay otra cuenta guardada se entra en ella. Devuelve su perfil, o null si no quedaba ninguna.
+     * - devuelve false si la persona lo cancela.
      */
     const signOut = async () => {
+        if (signOutGuard.current && await signOutGuard.current().catch(() => true) === false) return false
         const { data } = await supabase.auth.getSession()
         const currentUserId = data.session?.user?.id
         const others = readSavedAccounts().filter(account => account.id !== currentUserId && account.session?.refresh_token)
@@ -295,6 +304,7 @@ export function AuthProvider({ children }) {
             signIn,
             signInWithProvider,
             signOut,
+            registerSignOutGuard,
             resetPassword,
             updateProfile,
             refreshProfile: () => loadProfile(user?.id),

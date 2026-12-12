@@ -71,6 +71,11 @@ self.addEventListener('push', event => {
     } catch { return undefined }
   }
   event.waitUntil((async () => {
+    // Con ese mismo chat abierto y a la vista, el mensaje ya se está leyendo: no hace falta avisar.
+    if (payload.url?.startsWith('/messages/')) {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (windows.some(client => client.focused && new URL(client.url).pathname === payload.url)) return undefined
+    }
     const isFollow = payload.type === 'follow'
     const avatarUrl = toSafeImageUrl(payload.icon)
     const previewUrl = toSafeImageUrl(payload.image)
@@ -86,7 +91,7 @@ self.addEventListener('push', event => {
       tag: payload.tag || 'geeksphere-activity',
       timestamp: payload.timestamp ? new Date(payload.timestamp).getTime() : Date.now(),
       dir: 'auto',
-      renotify: false,
+      renotify: Boolean(payload.renotify && payload.tag),
       actions: [
         { action: 'open', title: 'Abrir' },
         { action: 'dismiss', title: 'Cerrar' },

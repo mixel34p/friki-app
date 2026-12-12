@@ -761,7 +761,7 @@ export default function ReviewDetail() {
       </article>
       <SendDialog open={shareOpen} onClose={() => setShareOpen(false)} accent={pageAccent}
         item={{
-          kind: 'review', id: String(review.id), path: `/reviews/${review.id}`, title: workName || '', image: shareCover,
+          kind: 'review', id: String(review.id), path: `/reviews/${review.id}`, title: workName || '', meta: `de ${authorName}${Number(review.rating) > 0 ? ` · ★ ${String(review.rating).replace('.', ',')}` : ''}`, image: shareCover,
           shareText: `${workName || 'Una obra'}${Number(review.rating) > 0 ? ` · ★ ${String(review.rating).replace('.', ',')}` : ''}\nLa review de ${authorName} en GeekSphere`,
         }}
         image={{

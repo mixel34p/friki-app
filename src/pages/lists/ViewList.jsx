@@ -944,7 +944,7 @@ export default function ViewList() {
             {/* ── Enviar / compartir ── */}
             <SendDialog open={shareOpen} onClose={() => setShareOpen(false)} accent={pageAccent}
                 item={{
-                    kind: 'list', id: String(list.id), path: `/lists/${list.id}`, title: list.title || '', image: sharePreviewImages[0] || null,
+                    kind: 'list', id: String(list.id), path: `/lists/${list.id}`, title: list.title || '', meta: `${listTypeLabel(list.list_type)} de ${authorName}`, image: sharePreviewImages[0] || null,
                     shareText: `${list.title || 'Una lista'} · ${listTypeLabel(list.list_type)} de ${authorName}\nMírala en GeekSphere`,
                 }}
                 image={{

@@ -1,4 +1,3 @@
-import { createPostgresChannel } from './postgresChannel'
 import { supabase } from './supabase'
 
 // ═══════════════════════════════════════════════════════
@@ -268,217 +267,8 @@ export async function getCommonWorks(userId1, userId2, limit = 5) {
     }
 }
 
-// ─────────────────────────────────────────────────────────
-// CONNECTION REQUESTS
-// ─────────────────────────────────────────────────────────
-
-export async function canSendRequest(userId) {
-    const settings = await getVisibilitySettings(userId)
-
-    // Check if it's a new day
-    const today = new Date().toISOString().split('T')[0]
-    const lastReset = settings.last_request_reset?.split('T')[0]
-
-    if (lastReset !== today) {
-        return { canSend: true, remaining: settings.daily_request_limit }
-    }
-
-    const remaining = settings.daily_request_limit - settings.requests_sent_today
-    return { canSend: remaining > 0, remaining }
-}
-
-export async function sendConnectionRequest(requesterId, targetId, message = null) {
-    try {
-        // Check if can send
-        const { canSend, remaining } = await canSendRequest(requesterId)
-        if (!canSend) {
-            throw new Error(`Has alcanzado el límite diario de solicitudes. Inténtalo mañana.`)
-        }
-
-        // Get common works for snapshot
-        const commonWorks = await getCommonWorks(requesterId, targetId, 10)
-
-        // Calculate affinity
-        const { data: affinity } = await supabase
-            .rpc('calculate_user_affinity', { user1: requesterId, user2: targetId })
-            .single()
-
-        const { data, error } = await supabase
-            .from('connection_requests')
-            .insert({
-                requester_id: requesterId,
-                target_id: targetId,
-                message: message?.trim() || null,
-                affinity_score: affinity?.affinity_score || 0,
-                common_works_snapshot: commonWorks
-            })
-            .select()
-            .single()
-
-        if (error) {
-            if (error.code === '23505') { // Unique violation
-                throw new Error('Ya existe una solicitud pendiente con este usuario.')
-            }
-            throw error
-        }
-
-        return { success: true, data, remaining: remaining - 1 }
-    } catch (error) {
-        console.error('Error sending request:', error)
-        throw error
-    }
-}
-
-export async function getPendingRequests(userId) {
-    const { data, error } = await supabase
-        .from('connection_requests')
-        .select('*')
-        .eq('target_id', userId)
-        .eq('status', 'pending')
-        .order('created_at', { ascending: false })
-
-    if (error) throw error
-
-    // Manually fetch requester profiles
-    if (!data || data.length === 0) return []
-
-    const requesterIds = [...new Set(data.map(r => r.requester_id))]
-    const { data: profiles } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('user_id', [...requesterIds, userId])
-
-    const profileMap = {}
-    profiles?.forEach(p => profileMap[p.user_id] = p)
-    const currentUserProfile = profileMap[userId]
-
-    return data.map(r => {
-        const requesterProfile = profileMap[r.requester_id]
-        let affinityScore = r.affinity_score || 0
-
-        if (affinityScore === 0 && currentUserProfile && requesterProfile) {
-            const { score } = calculateAffinityClient(currentUserProfile, requesterProfile)
-            affinityScore = score
-        }
-
-        return {
-            ...r,
-            requester: requesterProfile,
-            affinity_score: affinityScore
-        }
-    })
-}
 
 
-
-export async function getSentRequests(userId) {
-    const { data, error } = await supabase
-        .from('connection_requests')
-        .select('*')
-        .eq('requester_id', userId)
-        .order('created_at', { ascending: false })
-
-    if (error) throw error
-
-    // Manually fetch target profiles
-    if (!data || data.length === 0) return []
-
-    const targetIds = [...new Set(data.map(r => r.target_id))]
-    const { data: profiles } = await supabase
-        .from('profiles')
-        .select('user_id, username, display_name, avatar_url')
-        .in('user_id', targetIds)
-
-    const profileMap = {}
-    profiles?.forEach(p => profileMap[p.user_id] = p)
-
-    return data.map(r => ({
-        ...r,
-        target: profileMap[r.target_id]
-    }))
-}
-
-
-export async function respondToRequest(requestId, accept) {
-    const { data, error } = await supabase
-        .from('connection_requests')
-        .update({
-            status: accept ? 'accepted' : 'rejected',
-            responded_at: new Date().toISOString()
-        })
-        .eq('id', requestId)
-        .select()
-        .single()
-
-    if (error) throw error
-    return data
-}
-
-// ─────────────────────────────────────────────────────────
-// CONNECTIONS
-// ─────────────────────────────────────────────────────────
-
-export async function getConnections(userId) {
-    const { data, error } = await supabase
-        .from('connections')
-        .select('*')
-        .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
-        .order('created_at', { ascending: false })
-
-    if (error) throw error
-
-    // Get profile info for each connection
-    const connections = data || []
-    const allUserIds = new Set([userId])
-    connections.forEach(c => {
-        allUserIds.add(c.user1_id)
-        allUserIds.add(c.user2_id)
-    })
-
-    if (connections.length === 0) return []
-
-    const { data: profiles } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('user_id', [...allUserIds])
-
-    const profileMap = {}
-    profiles?.forEach(p => profileMap[p.user_id] = p)
-    const currentUserProfile = profileMap[userId]
-
-    return connections.map(c => {
-        const otherUserId = c.user1_id === userId ? c.user2_id : c.user1_id
-        const otherUserProfile = profileMap[otherUserId]
-
-        let affinityScore = c.affinity_score || 0
-        // Calculate dynamic affinity if stored is 0
-        if (affinityScore === 0 && currentUserProfile && otherUserProfile) {
-            const { score } = calculateAffinityClient(currentUserProfile, otherUserProfile)
-            affinityScore = score
-        }
-
-        return {
-            ...c,
-            otherUser: otherUserProfile,
-            affinity_score: affinityScore
-        }
-    })
-}
-
-export async function isConnectedWith(userId1, userId2) {
-    const u1 = userId1 < userId2 ? userId1 : userId2
-    const u2 = userId1 < userId2 ? userId2 : userId1
-
-    const { data, error } = await supabase
-        .from('connections')
-        .select('id')
-        .eq('user1_id', u1)
-        .eq('user2_id', u2)
-        .maybeSingle()
-
-    if (error) return false
-    return !!data
-}
 
 // ─────────────────────────────────────────────────────────
 // BLOCKS
@@ -510,7 +300,7 @@ export async function getBlockedUsers(userId) {
         .select(`
             blocked_id,
             blocked:profiles!user_blocks_blocked_id_fkey(
-                user_id, username, display_name, avatar_url
+                id, username, display_name, avatar_url, theme_color
             ),
             created_at
         `)
@@ -521,6 +311,7 @@ export async function getBlockedUsers(userId) {
     return data || []
 }
 
+// Solo se ven los bloqueos propios: nadie puede averiguar si otra persona le ha bloqueado.
 export async function isBlocked(userId1, userId2) {
     const { data } = await supabase
         .from('user_blocks')
@@ -531,175 +322,9 @@ export async function isBlocked(userId1, userId2) {
     return !!data
 }
 
-export async function checkBlockRelationship(currentUserId, otherUserId) {
-    const { data } = await supabase
-        .from('user_blocks')
-        .select('blocker_id')
-        .or(`and(blocker_id.eq.${currentUserId},blocked_id.eq.${otherUserId}),and(blocker_id.eq.${otherUserId},blocked_id.eq.${currentUserId})`)
-
-    if (!data || data.length === 0) return { blocked: false, blockedByMe: false, blockedByThem: false }
-
-    const blockedByMe = data.some(r => r.blocker_id === currentUserId)
-    const blockedByThem = data.some(r => r.blocker_id === otherUserId)
-
-    return {
-        blocked: true,
-        blockedByMe,
-        blockedByThem
-    }
-}
-
 // ─────────────────────────────────────────────────────────
-// CHAT
+// IMÁGENES (Compartir y Espacios). Los mensajes privados NO usan esto: van cifrados en directMessagesService.
 // ─────────────────────────────────────────────────────────
-
-export async function getConversations(userId) {
-    const { data: connections, error: connError } = await supabase
-        .from('connections')
-        .select('id, user1_id, user2_id, common_works, affinity_score')
-        .or(`user1_id.eq.${userId},user2_id.eq.${userId}`)
-
-    if (connError) throw connError
-
-    const connectionIds = connections?.map(c => c.id) || []
-    if (connectionIds.length === 0) return []
-
-    const { data: conversations, error: convError } = await supabase
-        .from('chat_conversations')
-        .select('*')
-        .in('connection_id', connectionIds)
-        .order('last_message_at', { ascending: false, nullsFirst: false })
-
-    if (convError) throw convError
-
-    // Get all user IDs involved (current + others)
-    const allUserIds = new Set([userId])
-    connections.forEach(c => {
-        allUserIds.add(c.user1_id)
-        allUserIds.add(c.user2_id)
-    })
-
-    // Get full profiles for affinity calculation
-    const { data: profiles } = await supabase
-        .from('profiles')
-        .select('*')
-        .in('user_id', [...allUserIds])
-
-    const profileMap = {}
-    profiles?.forEach(p => profileMap[p.user_id] = p)
-
-    const currentUserProfile = profileMap[userId]
-
-    const connectionMap = {}
-    connections.forEach(c => connectionMap[c.id] = c)
-
-    return (conversations || []).map(conv => {
-        const connection = connectionMap[conv.connection_id]
-        const otherUserId = connection.user1_id === userId ? connection.user2_id : connection.user1_id
-        const otherUserProfile = profileMap[otherUserId]
-
-        // Calculate affinity on the fly if not stored
-        let affinityScore = connection.affinity_score || 0
-        if (affinityScore === 0 && currentUserProfile && otherUserProfile) {
-            const { score } = calculateAffinityClient(currentUserProfile, otherUserProfile)
-            affinityScore = score
-        }
-
-        return {
-            ...conv,
-            connection,
-            otherUser: otherUserProfile,
-            commonWorks: connection.common_works,
-            affinity_score: affinityScore
-        }
-    })
-}
-
-export async function getMessages(conversationId, limit = 50, before = null) {
-    let query = supabase
-        .from('chat_messages')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: false })
-        .limit(limit)
-
-    if (before) {
-        query = query.lt('created_at', before)
-    }
-
-    const { data: messagesData, error } = await query
-
-    if (error) throw error
-
-    // Fetch replied messages content if any references exist
-    const messages = messagesData || []
-    const replyIds = [...new Set(messages.map(m => m.reply_to_id).filter(Boolean))]
-
-    if (replyIds.length > 0) {
-        const { data: repliedMessages } = await supabase
-            .from('chat_messages')
-            .select('id, content, sender_id') // minimal fields
-            .in('id', replyIds)
-
-        const replyMap = {}
-        repliedMessages?.forEach(r => replyMap[r.id] = r)
-
-        // Enrich messages
-        return messages.map(m => ({
-            ...m,
-            replyTo: m.reply_to_id ? replyMap[m.reply_to_id] : null
-        })).reverse()
-    }
-
-    return messages.reverse()
-}
-
-export async function sendMessage(conversationId, senderId, content, options = {}) {
-    const { replyToId, imageUrl } = options
-
-    const { data, error } = await supabase
-        .from('chat_messages')
-        .insert({
-            conversation_id: conversationId,
-            sender_id: senderId,
-            content: content.trim(),
-            reply_to_id: replyToId || null,
-            image_url: imageUrl || null
-        })
-        .select()
-        .single()
-
-    if (error) throw error
-    return data
-}
-
-export async function markMessagesAsRead(conversationId, userId) {
-    const { error } = await supabase
-        .from('chat_messages')
-        .update({ is_read: true })
-        .eq('conversation_id', conversationId)
-        .neq('sender_id', userId)
-        .eq('is_read', false)
-
-    if (error) throw error
-}
-
-export async function getUnreadCount(userId) {
-    const conversations = await getConversations(userId)
-    const conversationIds = conversations.map(c => c.id)
-
-    if (conversationIds.length === 0) return 0
-
-    const { count, error } = await supabase
-        .from('chat_messages')
-        .select('*', { count: 'exact', head: true })
-        .in('conversation_id', conversationIds)
-        .neq('sender_id', userId)
-        .eq('is_read', false)
-
-    if (error) return 0
-    return count || 0
-}
 
 export async function uploadChatImage(file) {
     const formData = new FormData()
@@ -722,67 +347,6 @@ export async function uploadChatImage(file) {
         console.error('Error uploading chat image:', error)
         throw error
     }
-}
-
-export async function toggleMessageReaction(messageId, userId, emoji) {
-    const { data, error } = await supabase
-        .rpc('toggle_message_reaction', {
-            p_message_id: messageId,
-            p_user_id: userId,
-            p_emoji: emoji
-        })
-
-    if (error) throw error
-    return data
-}
-
-export async function editMessage(messageId, userId, newContent) {
-    // First verify the user owns this message
-    const { data: message, error: fetchError } = await supabase
-        .from('chat_messages')
-        .select('sender_id')
-        .eq('id', messageId)
-        .single()
-
-    if (fetchError) throw fetchError
-    if (message.sender_id !== userId) {
-        throw new Error('Cannot edit message from another user')
-    }
-
-    const { data, error } = await supabase
-        .from('chat_messages')
-        .update({
-            content: newContent,
-            edited_at: new Date().toISOString()
-        })
-        .eq('id', messageId)
-        .select()
-        .single()
-
-    if (error) throw error
-    return data
-}
-
-export async function deleteMessage(messageId, userId) {
-    // First verify the user owns this message
-    const { data: message, error: fetchError } = await supabase
-        .from('chat_messages')
-        .select('sender_id')
-        .eq('id', messageId)
-        .single()
-
-    if (fetchError) throw fetchError
-    if (message.sender_id !== userId) {
-        throw new Error('Cannot delete message from another user')
-    }
-
-    const { error } = await supabase
-        .from('chat_messages')
-        .delete()
-        .eq('id', messageId)
-
-    if (error) throw error
-    return true
 }
 
 // ─────────────────────────────────────────────────────────
@@ -828,44 +392,6 @@ export async function compareProfiles(userId1, userId2) {
         console.error('Error comparing profiles:', error)
         throw error
     }
-}
-
-// ─────────────────────────────────────────────────────────
-// REALTIME SUBSCRIPTIONS
-// ─────────────────────────────────────────────────────────
-
-export function subscribeToMessages(conversationId, callback) {
-    const channel = createPostgresChannel(supabase, `messages:${conversationId}`)
-        .on(
-            'postgres_changes',
-            {
-                event: 'INSERT',
-                schema: 'public',
-                table: 'chat_messages',
-                filter: `conversation_id=eq.${conversationId}`
-            },
-            payload => callback(payload.new)
-        )
-        .subscribe()
-
-    return () => supabase.removeChannel(channel)
-}
-
-export function subscribeToConnectionRequests(userId, callback) {
-    const channel = createPostgresChannel(supabase, `requests:${userId}`)
-        .on(
-            'postgres_changes',
-            {
-                event: 'INSERT',
-                schema: 'public',
-                table: 'connection_requests',
-                filter: `target_id=eq.${userId}`
-            },
-            payload => callback(payload.new)
-        )
-        .subscribe()
-
-    return () => supabase.removeChannel(channel)
 }
 
 export function getCommonLibrary(lib1, lib2) {

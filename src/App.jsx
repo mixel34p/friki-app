@@ -21,7 +21,8 @@ import SettingsHome from './pages/SettingsHome'
 import { isStandalonePwa } from './lib/pwaRouteTransition'
 import Library from './pages/Library'
 import WorkPage from './pages/WorkPage'
-import Connections from './pages/Connections'
+import { MessagesProvider } from './context/MessagesContext'
+import MessagesPage from './pages/messages/MessagesPage'
 import CompareProfiles from './pages/CompareProfiles'
 import UserReviews from './pages/UserReviews'
 import UserDiary from './pages/UserDiary'
@@ -43,7 +44,6 @@ import CustomItemGroupEditor from './pages/CustomItemGroupEditor'
 import CustomItemGroupDetail from './pages/CustomItemGroupDetail'
 import ActivityPage from './pages/ActivityPage'
 import ViewTierlist from './pages/ViewTierlist'
-import Chat from './pages/Chat'
 import './index.css'
 
 import { useLocation } from 'react-router-dom'
@@ -55,7 +55,7 @@ function getPageTitle(pathname) {
   const exact = {
     '/': 'GeekSphere', '/home': 'Inicio', '/activity': 'Actividad', '/saved': 'Guardados', '/spaces': 'Espacios',
     '/search': 'Busca tus aficiones', '/search/results': 'Busca tus aficiones',
-    '/connections': 'Conexiones', '/templates': 'Plantillas', '/old-library': 'Biblioteca',
+    '/messages': 'Mensajes', '/templates': 'Plantillas', '/old-library': 'Biblioteca',
     '/onboarding': 'Configura tu perfil', '/lists/new': 'Crear lista', '/groups': 'Grupos', '/groups/new': 'Crear grupo', '/custom-groups': 'Grupos', '/settings': 'Ajustes', '/settings/profile': 'Perfil', '/settings/account': 'Cuenta', '/settings/blocked': 'Bloqueados y silenciados', '/share': 'Compartir',
     '/terms': 'Términos de uso', '/privacy': 'Política de privacidad', '/community-guidelines': 'Normas de la comunidad', '/invite': 'Invita a tu esfera',
   }
@@ -77,7 +77,7 @@ function getPageTitle(pathname) {
     const labels = { anime: 'animes', manga: 'manga', games: 'juegos', users: 'usuarios', spaces: 'espacios', lists: 'listas' }
     return identifier === 'users' && subpage === 'all' ? 'Todos los usuarios' : `Descubrir ${labels[identifier] || ''}`.trim()
   }
-  if (section === 'chat') return 'Chat'
+  if (section === 'messages') return 'Mensajes'
   return section ? section.replace(/-/g, ' ').replace(/^./, letter => letter.toLocaleUpperCase()) : 'GeekSphere'
 }
 
@@ -220,14 +220,15 @@ function App() {
       <ToastProvider>
         <BrowserRouter>
         <SavedItemsProvider>
+        <MessagesProvider>
         <RouteTitle />
         <InvitationAttribution />
         <Routes>
           <Route path="/invite/:code" element={<ProfileInvitation />} />
           <Route path="/" element={<Navigate to="/home" replace />} />
-          {/* Chat Routes */}
-          <Route path="/chat" element={<ProtectedRoute><Placeholder title="Chat" /></ProtectedRoute>} />
-          <Route path="/chat/:connectionId" element={<ProtectedRoute><Placeholder title="Chat" /></ProtectedRoute>} />
+          {/* Enlaces del chat antiguo */}
+          <Route path="/chat/*" element={<Navigate to="/messages" replace />} />
+          <Route path="/connections" element={<Navigate to="/messages" replace />} />
           <Route path="/templates/:id/edit" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
 
           {/* Editor Routes (No Layout) */}
@@ -256,6 +257,7 @@ function App() {
             <Route path="/invite" element={<ProtectedRoute><ProfileInvitation manage /></ProtectedRoute>} />
             <Route path="/posts/:postId" element={<PostDetail />} />
             <Route path="/saved" element={<ProtectedRoute><SavedPage /></ProtectedRoute>} />
+            <Route path="/messages/:conversationId?" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
             <Route path="/activity" element={<ProtectedRoute><ActivityPage /></ProtectedRoute>} />
             <Route path="/search" element={<Search />} />
             <Route path="/search/results" element={<Search />} />
@@ -298,7 +300,6 @@ function App() {
             </Route>
 
             {/* Social Discovery Routes */}
-            <Route path="/connections" element={<ProtectedRoute><Placeholder title="Conexiones" /></ProtectedRoute>} />
             <Route path="/compare/:userId" element={<ProtectedRoute><Placeholder title="Comparar Perfiles" /></ProtectedRoute>} />
 
             {/* Work Page Routes */}
@@ -315,6 +316,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         <PwaNavigation />
+        </MessagesProvider>
         </SavedItemsProvider>
         </BrowserRouter>
       </ToastProvider>

@@ -332,8 +332,8 @@ export default function Discover() {
                     <h1 className="page-title">Descubrir</h1>
 
                     <div className="discover-actions-top">
-                        <Link to="/connections" className="btn btn-secondary btn-sm">
-                            📬 Solicitudes y Conexiones
+                        <Link to="/messages" className="btn btn-secondary btn-sm">
+                            Mensajes
                         </Link>
                     </div>
 

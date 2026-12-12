@@ -1,12 +1,9 @@
 import { useState, useEffect } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import DefaultAvatar from '../components/DefaultAvatar'
 import {
     compareProfiles,
-    sendConnectionRequest,
-    isConnectedWith,
-    canSendRequest,
     isBlocked
 } from '../lib/socialDiscoveryService'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -23,17 +20,12 @@ const TIER_COLORS = {
 
 export default function CompareProfiles() {
     const { userId } = useParams()
-    const { user, profile: myProfile } = useAuth()
-    const navigate = useNavigate()
+    const { user } = useAuth()
 
     const [comparison, setComparison] = useState(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState(null)
-    const [connectionStatus, setConnectionStatus] = useState(null) // null, 'connected', 'blocked', 'can_request'
-    const [requestsRemaining, setRequestsRemaining] = useState(0)
-    const [showRequestModal, setShowRequestModal] = useState(false)
-    const [requestMessage, setRequestMessage] = useState('')
-    const [sending, setSending] = useState(false)
+    const [blocked, setBlocked] = useState(false)
 
     useEffect(() => {
         if (userId && user) {
@@ -46,22 +38,9 @@ export default function CompareProfiles() {
             setLoading(true)
             setError(null)
 
-            // Check blocks first
-            const blocked = await isBlocked(user.id, userId)
-            if (blocked) {
-                setConnectionStatus('blocked')
-                setLoading(false)
+            if (await isBlocked(user.id, userId)) {
+                setBlocked(true)
                 return
-            }
-
-            // Check connection status
-            const connected = await isConnectedWith(user.id, userId)
-            if (connected) {
-                setConnectionStatus('connected')
-            } else {
-                const { canSend, remaining } = await canSendRequest(user.id)
-                setConnectionStatus('can_request')
-                setRequestsRemaining(remaining)
             }
 
             // Load comparison data
@@ -75,19 +54,6 @@ export default function CompareProfiles() {
         }
     }
 
-    const handleSendRequest = async () => {
-        try {
-            setSending(true)
-            await sendConnectionRequest(user.id, userId, requestMessage || null)
-            setShowRequestModal(false)
-            setConnectionStatus('request_sent')
-        } catch (err) {
-            alert(err.message || 'Error al enviar solicitud')
-        } finally {
-            setSending(false)
-        }
-    }
-
     if (loading) {
         return (
             <div className="compare-profiles-loading">
@@ -97,7 +63,7 @@ export default function CompareProfiles() {
         )
     }
 
-    if (connectionStatus === 'blocked') {
+    if (blocked) {
         return (
             <div className="compare-profiles-error">
                 <h2>🚫 Perfil no disponible</h2>
@@ -152,23 +118,8 @@ export default function CompareProfiles() {
                     </div>
                 </div>
 
-                {/* Connection actions */}
                 <div className="compare-actions">
-                    {connectionStatus === 'connected' && (
-                        <Link to="/connections" className="btn btn-success">
-                            <img src="/icons/check.png" alt="✅" style={{ width: '18px', height: '18px', verticalAlign: 'middle', marginRight: '8px' }} /> Conectados - Ir al chat
-                        </Link>
-                    )}
-                    {connectionStatus === 'can_request' && (
-                        <button className="btn btn-primary" onClick={() => setShowRequestModal(true)}>
-                            <img src="/icons/wishlist.png" alt="🤝" style={{ width: '16px', height: '16px', verticalAlign: 'middle', marginRight: '6px' }} /> Conectar por gustos
-                        </button>
-                    )}
-                    {connectionStatus === 'request_sent' && (
-                        <button className="btn btn-secondary" disabled>
-                            📨 Solicitud enviada
-                        </button>
-                    )}
+                    <Link to={`/messages?to=${userId}`} className="btn btn-primary">Enviar mensaje</Link>
                 </div>
 
                 {/* Matches Section */}
@@ -289,56 +240,6 @@ export default function CompareProfiles() {
                         </div>
                     </div>
                 </section>
-
-                {/* Request Modal */}
-                {showRequestModal && (
-                    <div className="modal-overlay" onClick={() => setShowRequestModal(false)}>
-                        <div className="modal-content request-modal" onClick={e => e.stopPropagation()}>
-                            <h2><img src="/icons/wishlist.png" alt="🤝" style={{ width: '20px', height: '20px', verticalAlign: 'middle', marginRight: '8px' }} /> Conectar con {profile2?.display_name}</h2>
-
-                            {commonWorks.length > 0 && (
-                                <div className="modal-common-works">
-                                    <p>Tenéis {commonWorks.length} obras en común:</p>
-                                    <div className="modal-works-preview">
-                                        {commonWorks.slice(0, 3).map((w, i) => (
-                                            <span key={i} className="work-preview-chip">{w.name}</span>
-                                        ))}
-                                        {commonWorks.length > 3 && <span className="work-preview-more">+{commonWorks.length - 3} más</span>}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="form-group">
-                                <label>Mensaje opcional (máx. 200 caracteres)</label>
-                                <textarea
-                                    value={requestMessage}
-                                    onChange={e => setRequestMessage(e.target.value.slice(0, 200))}
-                                    placeholder="¡Ey! Vi que también te gusta..."
-                                    rows={3}
-                                />
-                                <span className="char-count">{requestMessage.length}/200</span>
-                            </div>
-
-                            <div className="modal-info">
-                                <p>📬 Te quedan <strong>{requestsRemaining}</strong> solicitudes hoy</p>
-                                <p className="info-subtle">Si {profile2?.display_name} acepta, podréis chatear.</p>
-                            </div>
-
-                            <div className="modal-actions">
-                                <button className="btn btn-secondary" onClick={() => setShowRequestModal(false)}>
-                                    Cancelar
-                                </button>
-                                <button
-                                    className="btn btn-primary"
-                                    onClick={handleSendRequest}
-                                    disabled={sending}
-                                >
-                                    {sending ? 'Enviando...' : 'Enviar solicitud'}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
             </div>
         </div>
     )

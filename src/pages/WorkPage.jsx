@@ -16,6 +16,7 @@ import SEO from '../components/SEO'
 import { workHref, workType } from '../lib/workTypes'
 import { workCategoryLabels } from '../lib/workCategories'
 import { gamePlatforms, PLATFORM_ICONS } from '../lib/platformIcons'
+import SendDialog from '../components/SendDialog'
 import './WorkPage.css'
 
 const focusedReviewEntries = new Set()
@@ -43,6 +44,7 @@ function WorkIcon({ name }) {
     back: 'm15 18-6-6 6-6', plus: 'M12 5v14M5 12h14',
     bookmark: 'm19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
     edit: 'm16 3 5 5-12 12-6 1 1-6L16 3ZM14 5l5 5',
+    send: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z',
     arrow: 'M5 12h14m-5-5 5 5-5 5', check: 'm5 12 4 4L19 6',
   }
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name] || paths.plus} /></svg>
@@ -145,6 +147,7 @@ function WorkDetails({ mediaType, workId }) {
     return () => { active = false }
   }, [work, workId, mediaType, isPwa])
 
+  const [sendOpen, setSendOpen] = useState(false)
   const ensureProfile = () => {
     if (!user) { navigate('/register'); return false }
     if (!profile) { navigate('/onboarding'); return false }
@@ -219,10 +222,15 @@ function WorkDetails({ mediaType, workId }) {
           <div className="work-actions">
             {currentLog.status === 'error' ? <div className="work-log-error"><span>No se pudo comprobar tu registro.</span><button type="button" onClick={() => setLogVersion(version => version + 1)}>Reintentar</button></div> : <button type="button" className={`work-primary-button${log ? ' is-logged' : ''}`} onClick={log ? editLog : registerWork} disabled={registering || currentLog.status === 'loading'} aria-busy={registering || currentLog.status === 'loading'}><WorkIcon name={log ? 'edit' : 'plus'} />{registering ? 'Registrando…' : currentLog.status === 'loading' ? 'Cargando…' : log ? 'Editar registro' : 'Registrar'}</button>}
             <button type="button" className={`work-wishlist-button${inWishlist ? ' is-active' : ''}`} onClick={toggleWishlist} aria-pressed={inWishlist} disabled={savingWishlist}><WorkIcon name="bookmark" />{inWishlist ? 'En wishlist' : 'Wishlist'}</button>
+            <button type="button" className="work-wishlist-button" onClick={() => setSendOpen(true)} aria-label="Enviar o compartir"><WorkIcon name="send" />Enviar</button>
             {log && <div className="work-personal-log">{log.rating != null ? <><span>Tu valoración</span><WorkStars rating={Number(log.rating)} /><strong>{Number(log.rating).toLocaleString('es-ES')}</strong></> : <><WorkIcon name="check" /><span>En tu diario</span></>}</div>}
           </div>
           <WorkRatings state={stats} onRetry={() => setStatsVersion(version => version + 1)} variant={isPwa ? 'pwa' : 'default'} />
         </header>
+        <SendDialog open={sendOpen} onClose={() => setSendOpen(false)} item={{
+          kind: 'work', id: String(workId), path: workHref(mediaType, workId), title, image: cover || null,
+          meta: [workType(mediaType).label, year].filter(Boolean).join(' · '), shareText: `${title}\nMíralo en GeekSphere`,
+        }} />
         {(!isPwa || unrated) && <WorkMembers stats={stats?.status === 'ready' ? stats.data : null} compact={isPwa} />}
         <div className="work-body">
           <section className="work-synopsis-section"><h2 className="work-section-heading">Sinopsis</h2><p id="work-synopsis" className={`work-synopsis${longSynopsis && !expandedSynopsis ? ' is-collapsed' : ''}`}>{synopsis}</p>{longSynopsis && <button className="work-text-button" type="button" aria-expanded={expandedSynopsis} aria-controls="work-synopsis" onClick={() => setExpandedSynopsis(value => !value)}>{expandedSynopsis ? 'Leer menos' : 'Leer más'}</button>}{mediaType === 'manga' && <p className="work-data-source">Datos de <a href={work.source_url} target="_blank" rel="noreferrer">MyAnimeList</a>{work.stale && ' · Datos guardados; el proveedor no está disponible.'}</p>}{mediaType === 'game' && <p className="work-data-source">Datos de <a href="https://www.igdb.com" target="_blank" rel="noreferrer">IGDB</a></p>}</section>

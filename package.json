@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test:messages": "node --test scripts/e2ee.test.mjs scripts/direct-messages.test.mjs",
+    "test:messages:browser": "node scripts/messages-browser.test.mjs",
     "test:alignment": "node --test scripts/alignment.test.mjs scripts/discover-list-preview.test.mjs",
     "test:manga": "node --test scripts/manga.test.mjs scripts/manga-database.test.mjs scripts/manga-edge.test.mjs",
     "test:manga:browser": "node scripts/manga-browser.test.mjs",
@@ -21,6 +23,10 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@google/generative-ai": "^0.24.1",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@scure/bip39": "^2.5.0",
     "@supabase/supabase-js": "^2.89.0",
     "date-fns": "^4.1.0",
     "framer-motion": "^12.23.26",
@@ -46,6 +52,7 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
+    "libsodium-wrappers-sumo": "^0.8.4",
     "vite": "^7.2.4"
   }
 }

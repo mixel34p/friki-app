@@ -84,6 +84,8 @@ function notificationCopy(type: string, actorName: string, resourceTitle?: strin
     mention_comment: 'te ha mencionado en un comentario',
     repost_post: 'ha compartido tu publicación',
     repost_review: 'ha compartido tu reseña',
+    direct_message: 'te ha enviado un mensaje',
+    direct_message_request: 'quiere enviarte mensajes',
     connection_request: 'quiere conectar contigo',
     connection_accepted: 'ha aceptado tu solicitud de conexión',
   }
@@ -150,8 +152,8 @@ function targetFor(notification: Record<string, unknown>): string {
     const username = typeof notification.actor_username === 'string' ? notification.actor_username : ''
     return username ? `/profile/${encodeURIComponent(username)}` : '/activity'
   }
-  if (type === 'connection_request') return '/connections?tab=requests'
-  if (type === 'connection_accepted') return resourceId ? `/chat/${encodeURIComponent(resourceId)}` : '/chat'
+  if (resourceType === 'conversation') return resourceId ? `/messages/${encodeURIComponent(resourceId)}` : '/messages'
+  if (type === 'connection_request' || type === 'connection_accepted') return '/messages'
   if (resourceType === 'post' || type === 'like_post' || type === 'comment_post' || type === 'mention_post') return resourceId ? `/posts/${encodeURIComponent(resourceId)}` : '/activity'
   if (resourceType === 'list' || type === 'like_list' || type === 'comment_list' || type === 'like' || type === 'comment') return resourceId ? `/lists/${encodeURIComponent(resourceId)}` : '/activity'
   if (resourceType === 'tierlist' || type === 'like_tierlist') return resourceId ? `/tierlist/${encodeURIComponent(resourceId)}` : '/activity'
@@ -259,7 +261,9 @@ Deno.serve(async request => {
     if (!job?.notification) return Response.json({ ok: true, delivered: 0 })
     console.log('job', JSON.stringify({ type: job.notification.type, resource_type: job.notification.resource_type, devices: Array.isArray(job.expo_devices) ? job.expo_devices.length : 'sin expo_devices', image: job.notification.preview_image_url || null }))
 
-    const group = await groupFor(supabaseUrl, job.notification)
+    // Mensajes privados: todos los del mismo chat comparten clave, así el aviso nuevo sustituye al anterior.
+    const isMessage = job.notification.resource_type === 'conversation'
+    const group = isMessage ? { key: `dm:${job.notification.resource_id}`, total: 1, names: '' } : await groupFor(supabaseUrl, job.notification)
     const grouped = group && group.total > 1
     const baseCopy = notificationCopy(job.notification.type, job.notification.actor_name, job.notification.resource_title)
     const copy = grouped ? notificationCopy('', group.names, job.notification.resource_title) : baseCopy
@@ -274,6 +278,8 @@ Deno.serve(async request => {
       url: targetFor(job.notification),
       // Misma etiqueta = el navegador sustituye la anterior en vez de apilar otra.
       tag: group?.key || job.notification.id,
+      // Sustituye al anterior, pero vuelve a sonar.
+      renotify: isMessage,
       timestamp: job.notification.created_at,
       icon: job.notification.actor_avatar_url || '/icons/pwa-192.png',
       image: isFollow ? null : job.notification.preview_image_url || null,
@@ -298,6 +304,8 @@ Deno.serve(async request => {
       resource_title: job.notification.resource_title || '',
       image: image || '',
       created_at: job.notification.created_at || '',
+      // Para que la app, si puede, descargue el mensaje y lo descifre en el propio móvil.
+      ...(isMessage ? { conversation_id: job.notification.resource_id, message_id: job.notification.id } : {}),
     } : null
     const native = devices.length
       ? await sendExpo(devices, copy, { url: targetFor(job.notification), type: job.notification.type, id: job.notification.id }, image, rich, group?.key)
