@@ -2,16 +2,104 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { getUserLibrary } from '../lib/libraryService'
 import { getWorkById } from '../lib/workPageService'
+import { entryCover, entryPath, entryTitle } from '../lib/libraryShelfService'
 import ReviewLikeButton from './ReviewLikeButton'
 import SpoilerNotice from './reviews/SpoilerNotice'
 import { useAuth } from '../context/AuthContext'
 import './LibraryGrid.css'
+import './ProfileLibrary.css'
+
+const TYPE_META = {
+    anime: { label: 'Anime', color: '#d59cff' },
+    game: { label: 'Juegos', color: '#75a8ff' },
+    manga: { label: 'Manga', color: '#ffc46b' },
+}
+const formatNumber = value => value.toLocaleString('es-ES', { maximumFractionDigits: 1 })
+
+/** «En números»: obras, reseñas y nota media, el reparto de notas y de qué está hecha la biblioteca. */
+const STAR_ICON = 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z'
+const STARS = Array.from({ length: 5 }, (_, index) => <svg key={index} viewBox="0 0 24 24" aria-hidden="true"><path d={STAR_ICON} /></svg>)
+
+function ProfileNumbers({ stats, username }) {
+    const top = Math.max(...stats.buckets)
+    const mode = top ? stats.buckets.indexOf(top) : -1
+    const split = stats.byType.filter(item => item.count > 0)
+    return (
+        <section className="profile-numbers" aria-labelledby="profile-numbers-title">
+            <div className="activity-col-header">
+                <h3 id="profile-numbers-title">Valoraciones</h3>
+                {username && <Link to={`/profile/${username}/library/anime`} className="activity-view-all">Ver biblioteca</Link>}
+            </div>
+            <div className="profile-numbers-card">
+                {stats.average != null && (
+                    <div className="profile-rating-summary">
+                        <strong className="profile-rating-average">{formatNumber(stats.average)}</strong>
+                        <div className="profile-rating-meta">
+                            <span className="profile-rating-stars" aria-label={`Nota media: ${formatNumber(stats.average)} de 5`}>
+                                <span className="profile-rating-stars-base">{STARS}</span>
+                                <span className="profile-rating-stars-fill" style={{ width: `${Math.min(100, (stats.average / 5) * 100)}%` }}>{STARS}</span>
+                            </span>
+                            <span className="profile-rating-caption">Nota media de {stats.rated} {stats.rated === 1 ? 'obra valorada' : 'obras valoradas'}</span>
+                        </div>
+                    </div>
+                )}
+
+                {top > 0 && (
+                    <div aria-label={`Reparto de notas. La más dada: ${formatNumber((mode + 1) / 2)} estrellas`}>
+                        <div className="profile-rating-bars">
+                            {stats.buckets.map((value, index) => (
+                                <span key={index} className={`profile-rating-bar${index === mode ? ' is-top' : ''}`}
+                                    style={{ height: `${value ? Math.max(4, (value / top) * 100) : 4}%` }}
+                                    title={`${formatNumber((index + 1) / 2)} ★ · ${value}`} />
+                            ))}
+                        </div>
+                        <div className="profile-rating-covers">
+                            {stats.bucketWorks.map((logs, index) => (
+                                <div key={index} className="profile-rating-cover-col">
+                                    {logs.map(log => {
+                                        const cover = entryCover(log)
+                                        const title = entryTitle(log)
+                                        return (
+                                            <Link key={log.id} to={entryPath(log)} className="profile-rating-cover" title={`${title} · ${formatNumber((index + 1) / 2)} ★`} aria-label={`${title}, ${formatNumber((index + 1) / 2)} estrellas`}>
+                                                {cover && <img src={cover} alt="" loading="lazy" decoding="async" />}
+                                            </Link>
+                                        )
+                                    })}
+                                </div>
+                            ))}
+                        </div>
+                        <div className="profile-rating-axis"><span>½ ★</span><span>5 ★</span></div>
+                    </div>
+                )}
+
+                {split.length > 0 && (
+                    <div className="profile-numbers-split">
+                        <div className="profile-numbers-bar" aria-hidden="true">
+                            {split.map(item => <span key={item.type} style={{ flexGrow: item.count, background: TYPE_META[item.type].color }} />)}
+                        </div>
+                        <ul>
+                            {split.map(item => (
+                                <li key={item.type}>
+                                    <Link to={`/profile/${username}/library/${item.type === 'game' ? 'games' : item.type}`}>
+                                        <i style={{ background: TYPE_META[item.type].color }} />
+                                        {TYPE_META[item.type].label} <b>{item.count}</b>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+            </div>
+        </section>
+    )
+}
 
 export default function LibraryGrid({ profile, userId, username, wishlist = [] }) {
     const { user, profile: myProfile, updateProfile } = useAuth()
     const [loading, setLoading] = useState(true)
     const [recentReviews, setRecentReviews] = useState([])
-    const [diaryMonths, setDiaryMonths] = useState([])
+    const [stats, setStats] = useState(null)
     const [revealedSpoilers, setRevealedSpoilers] = useState({})
     const [expandedReviews, setExpandedReviews] = useState({})
 
@@ -70,47 +158,32 @@ export default function LibraryGrid({ profile, userId, username, wishlist = [] }
                 if (pinnedReview) {
                     displayedReviews.push({ ...pinnedReview, isPinned: true });
                     const others = allReviews.filter(r => r.id !== pinnedId);
-                    if (others.length > 0) displayedReviews.push(others[0]);
+                    displayedReviews.push(...others.slice(0, 3));
                 } else {
-                    displayedReviews = allReviews.slice(0, 2);
+                    displayedReviews = allReviews.slice(0, 4);
                 }
                 
                 setRecentReviews(displayedReviews)
 
-                // 2. Diary Grouped By Month (using finished_date, fallback to created_at)
-                const monthGroups = {}
-                validLogs.forEach(log => {
-                    const dateObj = new Date(log.finished_date || log.created_at)
-                    const shortMonth = dateObj.toLocaleDateString('es-ES', { month: 'short' }).toUpperCase().substring(0, 3)
-                    const yearStr = dateObj.getFullYear()
-                    const monthKey = `${shortMonth}-${yearStr}`
-                    
-                    if (!monthGroups[monthKey]) {
-                        monthGroups[monthKey] = {
-                            id: monthKey,
-                            shortMonth,
-                            year: yearStr,
-                            dateForSort: new Date(dateObj.getFullYear(), dateObj.getMonth(), 1),
-                            entries: []
-                        }
-                    }
-                    monthGroups[monthKey].entries.push({
-                        ...log,
-                        day: dateObj.getDate()
-                    })
+                // 2. Números: obras registradas, reseñas, nota media y reparto de notas (½ a 5).
+                const rated = validLogs.filter(log => Number(log.rating) > 0)
+                const bucketOf = log => Math.round(Number(log.rating) * 2) - 1
+                const buckets = Array.from({ length: 10 }, (_, index) => rated.filter(log => bucketOf(log) === index).length)
+                // Las 3 últimas obras valoradas con cada nota, para enseñarlas bajo su barra.
+                const newestFirst = [...rated].sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at))
+                const bucketWorks = Array.from({ length: 10 }, (_, index) => newestFirst.filter(log => bucketOf(log) === index).slice(0, 3))
+                const thisYear = new Date().getFullYear()
+                setStats({
+                    works: validLogs.length,
+                    reviews: allReviews.length,
+                    rated: rated.length,
+                    average: rated.length ? rated.reduce((sum, log) => sum + Number(log.rating), 0) / rated.length : null,
+                    buckets,
+                    bucketWorks,
+                    byType: ['anime', 'game', 'manga'].map(type => ({ type, count: validLogs.filter(log => log.work_type === type).length })),
+                    finishedThisYear: validLogs.filter(log => log.finished_date && new Date(log.finished_date).getFullYear() === thisYear).length,
+                    year: thisYear,
                 })
-
-                // Sort months descending and take top 2
-                const sortedMonths = Object.values(monthGroups)
-                    .sort((a, b) => b.dateForSort - a.dateForSort)
-                    .slice(0, 2)
-                
-                // Sort entries within each month by day descending
-                sortedMonths.forEach(m => {
-                    m.entries.sort((a, b) => b.day - a.day)
-                })
-
-                setDiaryMonths(sortedMonths)
 
             } catch (err) {
                 console.error('Error fetching activity:', err)
@@ -138,10 +211,10 @@ export default function LibraryGrid({ profile, userId, username, wishlist = [] }
         )
     }
 
-    if (recentReviews.length === 0 && diaryMonths.length === 0) {
+    if (recentReviews.length === 0 && !stats?.works && !(wishlist && wishlist.length)) {
         return (
             <div className="activity-empty">
-                <p>No hay actividad reciente en el diario.</p>
+                <p>Todavía no hay reseñas.</p>
             </div>
         )
     }
@@ -244,83 +317,40 @@ export default function LibraryGrid({ profile, userId, username, wishlist = [] }
                 )}
             </div>
 
-            {/* RIGHT COLUMN: DIARY */}
-            <div className="activity-col activity-diary" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <div className="activity-col-header">
-                    <h3>Diario</h3>
-                    {username && <Link to={`/profile/${username}/diary`} className="activity-view-all">Ver diario</Link>}
-                </div>
+            {/* COLUMNA DERECHA: números y lista de deseos (el diario está en Biblioteca) */}
+            <div className="activity-col profile-reviews-side">
+                {stats?.works > 0 && <ProfileNumbers stats={stats} username={username} />}
 
-                {diaryMonths.length === 0 ? (
-                    <div className="activity-empty-box">Aún no hay entradas en el diario.</div>
-                ) : (
-                    <div className="diary-list">
-                        {diaryMonths.map(month => (
-                            <div key={month.id} className="diary-month-group">
-                                <div className="diary-month-header">
-                                    <div className="diary-month-calendar">
-                                        <div className="calendar-rings"><span></span><span></span><span></span></div>
-                                        <div className="calendar-body">{month.shortMonth}</div>
+                {wishlist && wishlist.length > 0 && (
+                    <div className="profile-wishlist-section">
+                        <div className="activity-col-header">
+                            <h3>Lista de Deseos</h3>
+                            {username && <Link to={`/profile/${username}/wishlist`} className="activity-view-all">Ver más</Link>}
+                        </div>
+                        <div className="wishlist-poster-stack">
+                            {wishlist.slice(0, 10).map(item => (
+                                <Link
+                                    key={`${item.type}-${item.id}`}
+                                    to={`/${item.type}/${item.id}`}
+                                    className="wishlist-stack-item"
+                                    title={item.title}
+                                >
+                                    <img src={item.image_url} alt={item.title} />
+                                    <div className="wishlist-stack-overlay">
+                                        <span>{item.title}</span>
                                     </div>
-                                    <span className="diary-month-year">{month.year}</span>
-                                </div>
-                                <div className="diary-entries">
-                                    {month.entries.map(log => (
-                                        <div key={log.id} className="diary-entry">
-                                            <div className="diary-day">{log.day}</div>
-                                            <Link to={`/${log.work_type}/${log.work_id}`} className="diary-entry-poster">
-                                                <div className="diary-micro-poster" style={{ backgroundImage: `url(${log.work_type === 'game' ? log.work.cover_url : log.work.image_url})` }}></div>
-                                            </Link>
-                                            <div className="diary-entry-info">
-                                                <div className="diary-entry-header">
-                                                    <Link to={`/${log.work_type}/${log.work_id}`} className="diary-entry-title">
-                                                        {log.work_type === 'game' ? log.work.name : log.work.title}
-                                                    </Link>
-                                                    <span className="diary-entry-year">
-                                                        {getWorkYear(log.work, log.work_type)}
-                                                    </span>
-                                                </div>
-                                                {renderStars(log.rating)}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
+                                </Link>
+                            ))}
+                            {wishlist.length > 10 && (
+                                <Link to={`/profile/${username}/wishlist`} className="wishlist-stack-more">
+                                    +{wishlist.length - 10} más
+                                </Link>
+                            )}
+                        </div>
                     </div>
                 )}
             </div>
         </div>
-
-        {/* WISHLIST — below both columns, centered */}
-        {wishlist && wishlist.length > 0 && (
-            <div className="profile-wishlist-section">
-                <div className="activity-col-header">
-                    <h3>Lista de Deseos</h3>
-                    {username && <Link to={`/profile/${username}/wishlist`} className="activity-view-all">Ver más</Link>}
-                </div>
-                <div className="wishlist-poster-stack">
-                    {wishlist.slice(0, 10).map(item => (
-                        <Link
-                            key={`${item.type}-${item.id}`}
-                            to={`/${item.type}/${item.id}`}
-                            className="wishlist-stack-item"
-                            title={item.title}
-                        >
-                            <img src={item.image_url} alt={item.title} />
-                            <div className="wishlist-stack-overlay">
-                                <span>{item.title}</span>
-                            </div>
-                        </Link>
-                    ))}
-                    {wishlist.length > 10 && (
-                        <Link to={`/profile/${username}/wishlist`} className="wishlist-stack-more">
-                            +{wishlist.length - 10} más
-                        </Link>
-                    )}
-                </div>
-            </div>
-        )}
         </>
     )
 }

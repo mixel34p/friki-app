@@ -1,0 +1,252 @@
+/* Páginas de acceso: muro de portadas a la izquierda + formulario a la derecha. */
+.auth-page.auth-page.auth-page:has(.auth-shell) {
+    display: block;
+    min-height: 0;
+    padding: 0;
+}
+
+.auth-shell {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr) 520px;
+    min-height: 100dvh;
+    background: var(--bg-primary);
+}
+
+/* Pantallas de acceso a pantalla completa: sin barra lateral ni barras de navegación */
+.layout.auth-entry-layout .app-sidebar,
+.layout.auth-entry-layout .mobile-topbar,
+.layout.auth-entry-layout .mobile-bottom-nav,
+.layout.auth-entry-layout .header {
+    display: none !important;
+}
+
+.layout.auth-entry-layout .main {
+    min-height: 100dvh;
+    margin: 0 !important;
+    padding: 0 !important;
+    animation: none;
+}
+
+/* ── Muro ── */
+.auth-showcase {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    min-height: 560px;
+    overflow: hidden;
+    margin: 0;
+    border-radius: 0;
+    background: #0b0c0d;
+    isolation: isolate;
+}
+
+.auth-wall {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.9s ease;
+}
+
+.auth-wall.is-ready {
+    opacity: 1;
+}
+
+.auth-wall-tilt {
+    position: absolute;
+    inset: -18% -14%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    transform: rotate(-8deg);
+}
+
+.auth-wall-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: auth-wall-up var(--wall-speed, 80s) linear infinite;
+    will-change: transform;
+}
+
+.auth-wall-col.is-down {
+    animation-name: auth-wall-down;
+}
+
+.auth-wall-col img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 14px;
+    object-fit: cover;
+    background: #16171a;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes auth-wall-up {
+    from { transform: translateY(0); }
+    to { transform: translateY(calc(-50% - 7px)); }
+}
+
+@keyframes auth-wall-down {
+    from { transform: translateY(calc(-50% - 7px)); }
+    to { transform: translateY(0); }
+}
+
+.auth-showcase::after {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 90% 60% at 20% 100%, rgba(20, 184, 166, 0.22), transparent 70%),
+        linear-gradient(180deg, rgba(8, 8, 8, 0.25) 0%, rgba(8, 8, 8, 0.15) 35%, rgba(8, 8, 8, 0.82) 72%, rgba(8, 8, 8, 0.96) 100%);
+    content: '';
+}
+
+.auth-showcase-copy {
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: clamp(28px, 4vw, 52px);
+}
+
+.auth-showcase-brand,
+.auth-shell-mobile-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-primary);
+    font: 750 1.15rem var(--font-display);
+    letter-spacing: -0.02em;
+    text-decoration: none;
+}
+
+.auth-showcase-brand img,
+.auth-shell-mobile-brand img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+}
+
+.auth-showcase-copy > * {
+    animation: auth-copy-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.auth-showcase-copy > h1 { animation-delay: 0.05s; }
+.auth-showcase-copy > p { animation-delay: 0.1s; }
+
+@keyframes auth-copy-in {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+.auth-showcase-copy h1 {
+    margin: 22px 0 0;
+    color: var(--text-primary);
+    font: 800 clamp(2.4rem, 4.2vw, 3.6rem)/1.02 var(--font-display);
+    letter-spacing: -0.055em;
+}
+
+.auth-showcase-copy h1 span {
+    color: var(--brand-primary);
+}
+
+.auth-showcase-copy p {
+    max-width: 440px;
+    margin: 16px 0 0;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 1.02rem;
+    line-height: 1.55;
+}
+
+/* ── Columna del formulario ── */
+.auth-shell-main {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px clamp(24px, 5vw, 72px);
+}
+
+.auth-shell-mobile-brand {
+    display: none;
+}
+
+.auth-shell-panel {
+    width: 100%;
+    max-width: 420px;
+    animation: auth-panel-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@keyframes auth-panel-in {
+    from { opacity: 0; transform: translateY(12px); }
+}
+
+@media (max-width: 960px) {
+    .auth-shell {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 100dvh;
+    }
+
+    .auth-showcase {
+        position: relative;
+        top: 0;
+        min-height: 0;
+        height: 240px;
+        margin: 0;
+        border-radius: 0 0 26px 26px;
+    }
+
+    .auth-showcase-copy {
+        padding: 22px;
+    }
+
+    .auth-showcase-copy > * {
+    animation: auth-copy-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.auth-showcase-copy > h1 { animation-delay: 0.05s; }
+.auth-showcase-copy > p { animation-delay: 0.1s; }
+
+@keyframes auth-copy-in {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+.auth-showcase-copy h1 {
+        margin-top: 12px;
+        font-size: clamp(1.7rem, 7vw, 2.3rem);
+    }
+
+    .auth-showcase-copy p {
+        display: none;
+    }
+
+    .auth-shell-main {
+        justify-content: flex-start;
+        padding: 28px 18px max(40px, env(safe-area-inset-bottom));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-wall-col, .auth-shell-panel, .auth-showcase-copy > * { animation: none; }
+}
+
+/* «Cancelar» / «Visitar como invitado» al final del formulario */
+.auth-bottom-link {
+    display: block;
+    width: fit-content;
+    margin: 16px auto 0;
+    padding: 6px 10px;
+    color: var(--text-muted);
+    font: 600 0.88rem var(--font-sans);
+    text-decoration: none;
+    transition: color 160ms ease;
+}
+
+.auth-bottom-link:hover {
+    color: var(--text-primary);
+}

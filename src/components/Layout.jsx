@@ -188,7 +188,15 @@ export default function Layout() {
   const profilePath = username ? `/profile/${username}` : (user ? '/onboarding' : '/profile')
   const spacesPath = user && !profile ? '/onboarding' : '/spaces'
   const image = (hasCustomAvatar(profile?.avatar_url) && profile.avatar_url) || (hasCustomAvatar(profile?.profile_picture) && profile.profile_picture) || null
-  const handleSignOut = async () => { setMoreOpen(false); await signOut(); navigate('/login') }
+  const handleSignOut = async () => {
+    setMoreOpen(false)
+    const nextProfile = await signOut()
+    // Si quedaba otra cuenta guardada se pasa a ella; si no, a iniciar sesión.
+    if (nextProfile?.username) {
+      sessionStorage.setItem('geeksphere.account-switched-toast', `@${nextProfile.username}`)
+      window.location.assign(`/profile/${encodeURIComponent(nextProfile.username)}`)
+    } else navigate('/login')
+  }
   const addAccount = async () => {
     await rememberCurrentAccount()
     setMoreOpen(false)
@@ -267,7 +275,7 @@ export default function Layout() {
   const mobileNavIndex = active('/home') ? 0 : active('/search') ? 1 : active('/share') ? 2 : active('/spaces') ? 3 : -1
 
   return (
-    <div className="layout" style={themeStyle}>
+    <div className={`layout${isAuthEntry ? ' auth-entry-layout' : ''}`} style={themeStyle}>
       <aside className="app-sidebar" aria-label="Navegación principal">
         <Link className="sidebar-brand" to="/home" aria-label="GeekSphere, inicio">
           <span className="sidebar-brand-mark"><img src="/icons/logo.png" alt="" onError={event => { event.currentTarget.style.display = 'none' }} /></span>

@@ -38,7 +38,9 @@ export async function searchManga(query, limit = 20, { signal, offset = 0 } = {}
   return Object.assign((data.items || []).map(row => normalizeCatalogWork('manga', row)), { nextOffset: data.nextOffset })
 }
 
-export async function getMangaById(id) {
+export async function getMangaById(rawId) {
+  // Algunas entradas antiguas de la biblioteca guardan solo el número de MAL («123»): se aceptan igual.
+  const id = /^\d+$/.test(String(rawId)) ? `mal:manga:${rawId}` : rawId
   validateWorkIdentity('manga', id)
   const { data: row, error } = await supabase.from('manga').select('*').eq('id', String(id)).maybeSingle()
   if (error) throw error

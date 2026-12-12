@@ -1420,7 +1420,12 @@ img.square-cover { height: auto !important; aspect-ratio: 1/1 !important; }
 .ep-settings-card-kicker { margin: 9px 3px -6px; color: #858891; font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
 .ep-settings-banner { position: relative; display: flex; width: 100%; min-height: 112px; align-items: center; justify-content: center; overflow: hidden; padding: 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 15px; color: var(--text-muted); background: #101112; font: 500 .8rem var(--font-sans); cursor: pointer; }
 .ep-settings-banner > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ep-settings-banner-action { position: absolute; right: 10px; bottom: 10px; padding: 6px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; color: white; background: rgba(0,0,0,.65); font-size: .7rem; }
+.ep-settings-banner-wrap { position: relative; }
+.ep-settings-banner-actions { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.ep-settings-banner-action { padding: 6px 10px; border: 1px solid rgba(255,255,255,.18); border-radius: 999px; color: white; background: rgba(0,0,0,.65); font: 500 .7rem var(--font-sans); cursor: pointer; }
+.ep-settings-banner-action:hover { background: rgba(0,0,0,.8); }
+.ep-settings-banner-undo { justify-self: start; margin-top: 8px; padding: 0; border: 0; color: var(--text-muted); background: none; font: 500 .78rem var(--font-sans); cursor: pointer; }
+.ep-settings-banner-undo b { color: var(--profile-accent, var(--brand-primary, #14b8a6)); font-weight: 700; }
 .ep-settings-accent-picker > summary { display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
 .ep-settings-accent-picker > summary::-webkit-details-marker { display: none; }
 .ep-settings-accent-picker > summary > strong { color: var(--text-primary); font-size: .8rem; }

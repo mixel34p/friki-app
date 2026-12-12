@@ -16,7 +16,8 @@ import { searchWorks } from '../lib/workAdapters'
 import { WORK_TYPE_IDS } from '../lib/workTypes'
 import { getDiscoverManga } from '../lib/discoverWorksService'
 import MangaAvailability from '../components/MangaAvailability'
-import { createList, getTemplateById, getTemplates, incrementTemplateUses, DEFAULT_TIER_CONFIG } from '../lib/listService'
+import { createList, createTemplate, getTemplateById, getTemplates, incrementTemplateUses, updateList, DEFAULT_TIER_CONFIG } from '../lib/listService'
+import { buildTemplateFromDraft, canOfferTemplate, templateTypesFromDraft } from '../lib/listToTemplate'
 import { createPost } from '../lib/postService'
 import { navigateBackOrHome } from '../lib/navigation'
 import { navigatePwaRoute, signalPwaRouteReady } from '../lib/pwaRouteTransition'
@@ -170,6 +171,8 @@ export default function SharePage() {
   const [postSubmitting, setPostSubmitting] = useState(false)
   const [listPublishing, setListPublishing] = useState(false)
   const [removeListConfirmOpen, setRemoveListConfirmOpen] = useState(false)
+  // Tras publicar una tierlist libre: ¿convertirla en plantilla? { list, draft, step: 'ask' | 'type', busy }
+  const [templateOffer, setTemplateOffer] = useState(null)
   const [pendingReviewWork, setPendingReviewWork] = useState(null)
   const [loadingExistingReview, setLoadingExistingReview] = useState(false)
   const [existingWorkEntry, setExistingWorkEntry] = useState(null)
@@ -670,11 +673,40 @@ export default function SharePage() {
         catch (error) { console.error('La lista se publicó, pero no se pudo actualizar el contador de usos de la plantilla:', error) }
       }
       if (listDraftToken) sessionStorage.removeItem(`share-list-draft:${listDraftToken}`)
+      if (canOfferTemplate(listDraft)) {
+        setTemplateOffer({ list: savedList, draft: listDraft, step: 'ask', busy: false })
+        return
+      }
       navigatePwaRoute(navigate, `/lists/${savedList.id}`, { replace: true })
     } catch (error) {
       console.error('No se pudo publicar la lista:', error)
       toast({ title: 'No se pudo publicar la lista', message: error.message || 'Inténtalo de nuevo.', type: 'error' })
     } finally { setListPublishing(false) }
+  }
+
+  const finishTemplateOffer = () => {
+    const listId = templateOffer?.list?.id
+    setTemplateOffer(null)
+    if (listId) navigatePwaRoute(navigate, `/lists/${listId}`, { replace: true })
+  }
+
+  const createTemplateFromList = async type => {
+    if (!templateOffer || templateOffer.busy) return
+    const types = templateTypesFromDraft(templateOffer.draft)
+    if (!type && types.length > 1) return setTemplateOffer(offer => ({ ...offer, step: 'type' }))
+    setTemplateOffer(offer => ({ ...offer, busy: true }))
+    try {
+      const created = await createTemplate(buildTemplateFromDraft(templateOffer.draft, type || types[0]?.type, user.id))
+      // La lista queda enlazada a su nueva plantilla (y cuenta como su primer uso).
+      try { await updateList(templateOffer.list.id, { template_id: created.id }); await incrementTemplateUses(created.id) }
+      catch (error) { console.error('La plantilla se creó, pero no se pudo enlazar con la lista:', error) }
+      toast({ title: 'Plantilla creada', message: 'Ya está disponible para que otros hagan su versión.', type: 'success' })
+      finishTemplateOffer()
+    } catch (error) {
+      console.error('No se pudo crear la plantilla:', error)
+      toast({ title: 'No se pudo crear la plantilla', message: error.message || 'Inténtalo de nuevo.', type: 'error' })
+      setTemplateOffer(offer => offer && ({ ...offer, busy: false }))
+    }
   }
 
   const handleReturnToListEditor = () => {
@@ -1100,6 +1132,31 @@ export default function SharePage() {
           <h2 id="share-remove-list-title">{selectedTemplate && isTemplateComposerFlow ? '¿Quitar esta plantilla?' : '¿Quitar esta lista?'}</h2>
           <p>{pendingReviewWork ? `La lista dejará de estar adjunta y abrirás la reseña de ${pendingReviewWork.name || pendingReviewWork.title}.` : 'La selección se quitará del compositor y volverás al modo normal de compartir.'}</p>
           <div className="share-delete-actions"><button type="button" className="share-delete-cancel" onClick={() => { setRemoveListConfirmOpen(false); setPendingReviewWork(null) }}>Cancelar</button><button type="button" className="share-delete-confirm" onClick={handleRemoveListFromComposer}>{selectedTemplate && isTemplateComposerFlow ? 'Quitar plantilla' : 'Quitar lista'}</button></div>
+        </section>
+      </div>, document.body)}
+      {templateOffer && createPortal(<div className="share-delete-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !templateOffer.busy) finishTemplateOffer() }}>
+        <section className="share-delete-dialog share-template-offer" role="dialog" aria-modal="true" aria-labelledby="share-template-offer-title">
+          <span className="share-delete-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v4H4zM4 13h7v6H4zM15 13h5M15 17h5"/></svg></span>
+          {templateOffer.step === 'ask' ? <>
+            <h2 id="share-template-offer-title">¿Quieres convertir esta lista en plantilla?</h2>
+            <p>Se creará una plantilla con la misma estructura y elementos para que otros puedan hacer su propia versión.</p>
+            <div className="share-delete-actions">
+              <button type="button" className="share-delete-cancel" onClick={() => createTemplateFromList()} disabled={templateOffer.busy}>{templateOffer.busy ? 'Creando…' : 'Sí, crear plantilla'}</button>
+              <button type="button" className="share-template-primary" onClick={finishTemplateOffer} disabled={templateOffer.busy} autoFocus>No, gracias</button>
+            </div>
+          </> : <>
+            <h2 id="share-template-offer-title">¿De qué tipo será la plantilla?</h2>
+            <p>Tu lista mezcla varios tipos y una plantilla solo puede ser de uno. Pasarán los elementos de ese tipo.</p>
+            <div className="share-template-types">
+              {templateTypesFromDraft(templateOffer.draft).map(option => <button key={option.type} type="button" onClick={() => createTemplateFromList(option.type)} disabled={templateOffer.busy}>
+                <span>{option.label}</span><small>{option.count} {option.count === 1 ? 'elemento' : 'elementos'}</small>
+              </button>)}
+            </div>
+            <div className="share-delete-actions">
+              <button type="button" className="share-delete-cancel" onClick={() => setTemplateOffer(offer => ({ ...offer, step: 'ask' }))} disabled={templateOffer.busy}>Atrás</button>
+              <button type="button" className="share-template-primary" onClick={finishTemplateOffer} disabled={templateOffer.busy}>{templateOffer.busy ? 'Creando…' : 'No, gracias'}</button>
+            </div>
+          </>}
         </section>
       </div>, document.body)}
       {deleteConfirmOpen && createPortal(<div className="share-delete-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !deletingEntry) setDeleteConfirmOpen(false) }}>

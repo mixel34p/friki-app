@@ -143,6 +143,7 @@
     box-shadow: 0 2px 7px rgba(0,0,0,.42);
 }
 .activity-type-badge.follow { color: #14b8a6; }
+.activity-type-badge.repost { color: #86efac; }
 .activity-type-badge.activity-comment { color: #8c9eff; }
 .activity-type-badge.activity-comment { position: absolute; top: auto; right: -3px; bottom: -3px; left: auto; display: grid; place-items: center; transform: none; }
 .activity-type-badge svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }

@@ -103,6 +103,19 @@ export async function getFollowingUserIds(userId) {
   return [...new Set((data || []).map(row => row.following_id).filter(id => id !== userId))]
 }
 
+/** Amigos: gente a la que sigues y que también te sigue. */
+export async function getFriendUserIds(userId) {
+  if (!userId) return []
+  const [{ data: following, error: followingError }, { data: followers, error: followersError }] = await Promise.all([
+    supabase.from('follows').select('following_id').eq('follower_id', userId),
+    supabase.from('follows').select('follower_id').eq('following_id', userId),
+  ])
+  if (followingError) throw followingError
+  if (followersError) throw followersError
+  const followerIds = new Set((followers || []).map(row => row.follower_id))
+  return [...new Set((following || []).map(row => row.following_id).filter(id => id !== userId && followerIds.has(id)))]
+}
+
 export async function getMutualFriends(userId, limit = 5) {
   if (!userId) return []
   const [{ data: following, error: followingError }, { data: followers, error: followersError }] = await Promise.all([

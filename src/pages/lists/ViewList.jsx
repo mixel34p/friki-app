@@ -6,7 +6,7 @@ import ItemCard from '../../components/ListItemArtwork';
 import { listTypeLabel } from '../../lib/listTypes';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FaFacebookF, FaRedditAlien, FaTelegram, FaWhatsapp, FaXTwitter } from 'react-icons/fa6';
+import SendDialog from '../../components/SendDialog';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -28,6 +28,10 @@ import useAutoResizeTextarea from '../../hooks/useAutoResizeTextarea';
 import '../ReviewDetail.css';
 import './ViewList.css';
 import '../lists/CreateList.css';
+import useMentionAutocomplete from '../../hooks/useMentionAutocomplete';
+import MentionSuggestions from '../../components/MentionSuggestions';
+import MentionText from '../../components/MentionText';
+import useMentionProfiles from '../../hooks/useMentionProfiles';
 
 // ─── Avatar ──────────────────────────────────────────────────────────────────
 function ProfileAvatar({ profile, size = 'normal' }) {
@@ -259,7 +263,10 @@ function buildPreviewSvg(preview, imageSources, w, h) {
         if (el instanceof HTMLImageElement) {
             const src = imageSources.get(el.currentSrc || el.src);
             if (src) {
-                const fit = style.objectFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+                // Respeta object-fit y object-position (p. ej. las celdas del grid recortan dejando arriba la cara).
+                const [px = '50%', py = '50%'] = (style.objectPosition || '50% 50%').split(' ');
+                const align = v => parseFloat(v) <= 0 ? 'Min' : parseFloat(v) >= 100 ? 'Max' : 'Mid';
+                const fit = `x${align(px)}Y${align(py)} ${style.objectFit === 'contain' ? 'meet' : 'slice'}`;
                 let im = `<image x="${rect.x}" y="${rect.y}" width="${rect.width}" height="${rect.height}" preserveAspectRatio="${fit}" href="${escapeSvg(src)}"/>`;
                 const clips = [el];
                 for (let a = el.parentElement; a && a !== preview.parentElement; a = a.parentElement) {
@@ -312,6 +319,55 @@ export async function generateListImage(preview, ...options) {
     finally { source.remove(); }
 }
 
+/**
+ * Imagen de una lista hecha como invitado: toda para el contenido. Arriba el título; debajo el tablero a todo
+ * el ancho y el logo con «GeekSphere» en la esquina inferior derecha: superpuesto en tierlists y rankings,
+ * y debajo del tablero en grids y alineamientos (ahí taparía casillas). Sin autor, sin fondos.
+ */
+async function renderCleanListImage(canvas, ctx, boardImage, bounds, listTitle, listType) {
+    const margin = 28;
+    const top = 92;
+    const brandBelow = listType === 'grid' || listType === 'alignment';
+    const width = canvas.width - margin * 2;
+    const scale = width / bounds.width;
+    const height = bounds.height * scale;
+    canvas.height = Math.ceil(top + height + margin + (brandBelow ? 64 : 0));
+
+    ctx.fillStyle = '#0b0b0d';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const bf = document.querySelector('.sidebar-brand-name');
+    const font = bf ? window.getComputedStyle(bf).fontFamily : 'sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#f5f5f7';
+    ctx.font = `750 34px ${font}`;
+    ctx.fillText(listTitle || 'Lista', margin, 66, width);
+
+    ctx.drawImage(boardImage, margin, top, width, height);
+
+    // Logo + «GeekSphere» superpuestos abajo a la derecha (mismas letras que antes; sombra para leerse sobre el tablero).
+    const logo = new Image();
+    await new Promise(res => { logo.onload = res; logo.onerror = res; logo.src = '/icons/logo.png'; });
+    const brand = 'GeekSphere';
+    ctx.save();
+    if (!brandBelow) { ctx.shadowColor = 'rgba(0, 0, 0, 0.85)'; ctx.shadowBlur = 14; }
+    ctx.font = `750 25px ${font}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    const brandX = canvas.width - margin - (brandBelow ? 0 : 18);
+    const brandY = brandBelow ? top + height + 46 : canvas.height - margin - 34;
+    const brandWidth = ctx.measureText(brand).width;
+    ctx.fillText(brand, brandX, brandY);
+    if (logo.naturalWidth) ctx.drawImage(logo, brandX - brandWidth - 46, brandY - 20, 40, 40);
+    ctx.restore();
+
+    const png = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    if (!png) throw new Error('No se pudo crear el PNG');
+    return png;
+}
+
 async function renderListImage(preview, listTitle, authorName, authorAvatar, authorThemeColor, authorUsername, bgCoverUrl, listType, includeAuthor = true) {
     if (!preview) throw new Error('No se encontró el preview');
     await document.fonts?.ready;
@@ -332,6 +388,8 @@ async function renderListImage(preview, listTitle, authorName, authorAvatar, aut
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
         canvas.width = 1200;
+        // Invitados (sin autor): formato limpio. Con cuenta: el de siempre, con autor y pie.
+        if (!includeAuthor) return await renderCleanListImage(canvas, ctx, pi, bounds, listTitle, listType);
         const dynamic = vc.matches('.cl-tierlist, .vl-ranking-stack, .alignment-board');
         const imageMargin = includeAuthor ? 24 : 12;
         const contentTop = dynamic && !includeAuthor ? 112 : 180;
@@ -499,6 +557,9 @@ export default function ViewList() {
     const [commentsError, setCommentsError] = useState('');
     const [commentText, setCommentText] = useState('');
     const commentInputRef = useRef(null);
+    // @menciones al escribir comentarios y como enlaces al leerlos.
+    const commentMentions = useMentionAutocomplete({ inputRef: commentInputRef, value: commentText, onValueChange: setCommentText, maxLength: 300, userId: user?.id });
+    const commentMentionProfiles = useMentionProfiles(comments.map(comment => comment.content || ''));
     const [submitting, setSubmitting] = useState(false);
     const [replyTo, setReplyTo] = useState(null);
     const [editingCommentId, setEditingCommentId] = useState(null);
@@ -700,7 +761,7 @@ export default function ViewList() {
     };
     const commentComposer = user && currentProfile && <form className={`review-comment-form${isStandalonePwa ? ' pwa-comment-composer' : ''}`} style={isStandalonePwa ? { '--comment-accent': currentProfile.theme_color || 'var(--brand-primary)', '--comment-accent-ink': getAccentTextColor(currentProfile.theme_color || '#14b8a6') } : undefined} onSubmit={handleSubmitComment}>
         <ProfileAvatar profile={currentProfile} size="small" />
-        <label className="review-comment-input-wrap"><textarea ref={commentInputRef} aria-label="Escribe un comentario" value={commentText} onChange={event => setCommentText(event.target.value)} maxLength={300} rows={1} placeholder="Escribe un comentario…" /></label>
+        <label className="review-comment-input-wrap mention-input-wrap"><textarea ref={commentInputRef} aria-label="Escribe un comentario" value={commentText} {...commentMentions.inputProps} maxLength={300} rows={1} placeholder="Escribe un comentario…" /><MentionSuggestions autocomplete={commentMentions} above /></label>
         <button type="submit" disabled={!commentText.trim() || submitting} aria-label={isStandalonePwa ? (submitting ? 'Enviando comentario' : 'Enviar comentario') : undefined}>{isStandalonePwa ? <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>{submitting ? 'Enviando…' : 'Enviar'}</span></> : submitting ? 'Enviando…' : 'Comentar'}</button>
     </form>;
 
@@ -826,7 +887,7 @@ export default function ViewList() {
                                                         </form>
                                                     ) : (
                                                         <>
-                                                            <p>{comment.content}</p>
+                                                            <p><MentionText text={comment.content} mentions={commentMentionProfiles} /></p>
                                                             <div className="review-comment-actions">
                                                                 {user && <button type="button" onClick={() => { setReplyTo(comment); setCommentText(''); }}>Responder</button>}
                                                                 {isOwnComment && (
@@ -880,76 +941,25 @@ export default function ViewList() {
                 </div>
             </aside>
 
-            {/* ── Share dialog ── */}
-            {shareOpen && createPortal((
-                <div className={`review-share-overlay${isStandalonePwa ? ' pwa-prompt-overlay' : ''}`} onClick={() => setShareOpen(false)}>
-                    <section className="review-share-dialog" style={{ '--review-page-accent': pageAccent }} role="dialog" aria-modal="true" aria-labelledby="vl-share-title" onClick={e => e.stopPropagation()}>
-                        <header className="review-share-heading">
-                            <div>
-                                <span className="review-share-eyebrow">COMPARTIR LISTA</span>
-                                <h2 id="vl-share-title">Que la vean los demás</h2>
-                            </div>
-                            <button className="review-share-close" type="button" onClick={() => setShareOpen(false)} aria-label="Cerrar">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
-                            </button>
-                        </header>
-                        <div className="review-share-preview" style={{ '--review-page-accent': pageAccent }}>
-                            <div className={`review-share-preview-cover${sharePreviewImages.length > 1 ? ' vl-share-cover-fan' : ''}`}>
-                                {sharePreviewImages.length > 1 ? (
-                                    sharePreviewImages.map((img, i) => (
-                                        <img key={i} src={img} alt="" className={`vl-fan-img-${i}`} />
-                                    ))
-                                ) : sharePreviewImages.length === 1 ? (
-                                    <img src={sharePreviewImages[0]} alt="" />
-                                ) : (
-                                    <div className="vl-share-cover-placeholder"><span>GS</span></div>
-                                )}
-                            </div>
-                            <div className="review-share-preview-copy">
-                                <div className="review-share-preview-author">
-                                    <ProfileAvatar profile={authorProfile} size="small" />
-                                    <span>{authorName}<small>@{authorUsername}</small></span>
-                                </div>
-                                <strong>{list.title || 'Lista'}</strong>
-                                <span>{listTypeLabel(list.list_type)}</span>
-                            </div>
-                        </div>
-                        <button className="review-share-link" type="button" onClick={copyShareLink} aria-label="Copiar enlace">
-                            <span>{shareCopied ? 'ENLACE COPIADO' : 'ENLACE DE LA LISTA'}</span>
-                            <strong>{shareUrl}</strong>
-                            <i>{shareCopied ? '✓' : '↗'}</i>
-                        </button>
-                        <div className="review-share-section-label">Compartir directamente</div>
-                        <div className="review-share-networks">
-                            <a className="whatsapp"  href={`https://wa.me/?text=${encodedShareTitle}%20${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaWhatsapp /></b><span>WhatsApp</span></a>
-                            <a className="x-twitter" href={`https://twitter.com/intent/tweet?text=${encodedShareTitle}&url=${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaXTwitter /></b><span>X</span></a>
-                            <a className="telegram"  href={`https://t.me/share/url?url=${encodedShareUrl}&text=${encodedShareTitle}`} target="_blank" rel="noreferrer"><b><FaTelegram /></b><span>Telegram</span></a>
-                            <a className="reddit"    href={`https://www.reddit.com/submit?url=${encodedShareUrl}&title=${encodedShareTitle}`} target="_blank" rel="noreferrer"><b><FaRedditAlien /></b><span>Reddit</span></a>
-                            <a className="facebook"  href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaFacebookF /></b><span>Facebook</span></a>
-                        </div>
-                        <div className="review-share-divider" />
-                        <button className="review-share-download" type="button" onClick={async () => {
-                            try {
-                                await downloadListImage(
-                                    document.querySelector('.vl-post-visual-wrapper'),
-                                    list.title,
-                                    authorName,
-                                    list.author?.avatar_url || null,
-                                    authorThemeColor,
-                                    authorUsername,
-                                    sharePreviewImages[0],
-                                    list.list_type
-                                );
-                            }
-                            catch (err) { console.error(err); alert('No se pudo generar la imagen. Inténtalo de nuevo.'); }
-                        }}>
-                            <span className="review-share-download-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></span>
-                            <span><strong>Descargar imagen</strong><small>Guarda una tarjeta con el contenido de la lista</small></span>
-                            <svg className="review-share-download-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-                        </button>
-                    </section>
-                </div>
-            ), document.body)}
+            {/* ── Enviar / compartir ── */}
+            <SendDialog open={shareOpen} onClose={() => setShareOpen(false)} accent={pageAccent}
+                item={{
+                    kind: 'list', id: String(list.id), path: `/lists/${list.id}`, title: list.title || '', image: sharePreviewImages[0] || null,
+                    shareText: `${list.title || 'Una lista'} · ${listTypeLabel(list.list_type)} de ${authorName}\nMírala en GeekSphere`,
+                }}
+                image={{
+                    filename: `${(list.title || 'lista').trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.png`,
+                    create: () => generateListImage(
+                        document.querySelector('.vl-post-visual-wrapper'),
+                        list.title,
+                        authorName,
+                        list.author?.avatar_url || null,
+                        authorThemeColor,
+                        authorUsername,
+                        sharePreviewImages[0],
+                        list.list_type
+                    ),
+                }} />
             {/* ── Vista ampliada / Lightbox (lista + título, cerrar fuera) ── */}
             {lightboxOpen && createPortal((
                 <div className={`vl-lightbox-overlay${isStandalonePwa ? ' pwa-prompt-overlay' : ''}`} onClick={() => setLightboxOpen(false)}>

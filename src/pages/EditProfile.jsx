@@ -1,4 +1,3 @@
-import FavoriteWorksEditor from '../components/profile/FavoriteWorksEditor'
 import usePwaSettingsScreen from '../hooks/usePwaSettingsScreen'
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -17,9 +16,11 @@ import DefaultAvatar from '../components/DefaultAvatar'
 import ImageCropperModal from '../components/ImageCropperModal'
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
-import { SortableFavoriteItem } from '../components/profile/SortableFavoriteItem'
 import { FaDiscord, FaTwitch, FaXTwitter } from 'react-icons/fa6'
 import { FcGoogle } from 'react-icons/fc'
+import ProfileSongPicker from '../components/ProfileSongPicker'
+import useMentionAutocomplete from '../hooks/useMentionAutocomplete'
+import MentionSuggestions from '../components/MentionSuggestions'
 
 const getOwnedAvatarStoragePath = (avatarUrl, userId) => {
     if (!avatarUrl || !userId) return null
@@ -147,12 +148,6 @@ const IconLinkSmall = ({ size = 14 }) => (
     </svg>
 )
 
-const IconHeart = ({ size = 16 }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-    </svg>
-)
-
 /* ──────────────────────────────────────
    Constants
    ────────────────────────────────────── */
@@ -206,7 +201,6 @@ const getEditSocialHref = (platform, handle) => {
 const SECTION_TABS = [
     { id: 'photos',    label: 'Fotos',     icon: <IconImage /> },
     { id: 'info',      label: 'Info',      icon: <IconUser /> },
-    { id: 'favorites', label: 'Favoritos', icon: <IconHeart /> },
     { id: 'social',    label: 'Redes',     icon: <IconLink /> },
     { id: 'blocked',   label: 'Bloqueados',icon: <IconShield /> }
 ]
@@ -300,6 +294,7 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
     const fileInputRef = useRef(null)
     const bannerInputRef = useRef(null)
     const textareaRef = useRef(null)
+    const bioInputRef = useRef(null)
 
     const [activeSection, setActiveSection] = useState(pwaSection)
 
@@ -487,6 +482,9 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
     }, [songSearchQuery])
 
     /* ── Handlers ── */
+    // @menciones en la bio (no notifican; solo enlazan al perfil).
+    const bioMentions = useMentionAutocomplete({ inputRef: bioInputRef, value: formData.bio, onValueChange: value => handleChange('bio', value.slice(0, 100)), maxLength: 100, userId: user?.id })
+
     const handleChange = (field, value) =>
         setFormData(prev => ({ ...prev, [field]: field === 'bio' ? value.slice(0, 100) : value }))
 
@@ -660,9 +658,11 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
         setSaving(true); setError('')
         try {
             let avatarUrl = hasCustomAvatar(profile?.avatar_url) ? profile.avatar_url : null
-            let bannerUrl = profile?.banner_url
+            // Sin archivo nuevo y sin vista previa = el banner se ha quitado.
+            const bannerRemoved = !bannerFile && !bannerPreview && !!profile?.banner_url
+            let bannerUrl = bannerRemoved ? null : profile?.banner_url
             const previousAvatarPath = avatarFile ? getOwnedAvatarStoragePath(profile?.avatar_url, user?.id) : null
-            const previousBannerPath = bannerFile ? getOwnedBannerStoragePath(profile?.banner_url, user?.id) : null
+            const previousBannerPath = bannerFile || bannerRemoved ? getOwnedBannerStoragePath(profile?.banner_url, user?.id) : null
             if (avatarFile) {
                 const ext = (avatarFile.name && avatarFile.name.includes('.')) ? avatarFile.name.split('.').pop() : 'jpg'
                 const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -675,13 +675,10 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                 let url = await uploadImage(bannerFile, 'avatars', `banners/${user.id}.${uniqueSuffix}.${ext}`, { upsert: false })
                 bannerUrl = `${url}?t=${Date.now()}`
             }
-            const favoriteWorks = Array.isArray(formData.favorite_works) ? formData.favorite_works : []
-            const legacyFavorites = {
-                favorite_games: favoriteWorks.filter(item => item.type === 'game').map(item => ({ id: item.id, name: item.title, title: item.title, cover_url: item.cover_url })),
-                favorite_animes: favoriteWorks.filter(item => item.type === 'anime').map(item => ({ id: item.id, title: item.title, cover_url: item.cover_url })),
-                favorite_manga: favoriteWorks.filter(item => item.type === 'manga').map(item => ({ id: item.id, title: item.title, cover_url: item.cover_url })),
-            }
-            const profileUpdates = { ...formData, ...legacyFavorites, avatar_url: avatarUrl, banner_url: bannerUrl }
+            // Las favoritas ya no se editan aquí (se marcan desde la biblioteca): no se tocan al guardar.
+            // eslint-disable-next-line no-unused-vars
+            const { favorite_works: _works, favorite_games: _games, favorite_animes: _animes, favorite_manga: _manga, ...editable } = formData
+            const profileUpdates = { ...editable, avatar_url: avatarUrl, banner_url: bannerUrl }
             const savedProfile = await updateProfile(profileUpdates)
             const savedData = {
                 ...profileUpdates,
@@ -739,8 +736,11 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
     }
 
     const handleSignOut = async () => {
-        await signOut()
-        navigate('/login', { replace: true })
+        const nextProfile = await signOut()
+        if (nextProfile?.username) {
+            sessionStorage.setItem('geeksphere.account-switched-toast', `@${nextProfile.username}`)
+            window.location.assign(`/profile/${encodeURIComponent(nextProfile.username)}`)
+        } else navigate('/login', { replace: true })
     }
 
     const handleDeleteAccount = async (event) => {
@@ -837,7 +837,7 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                                 </div>
                                 <div className="ep-settings-row">
                                     <label htmlFor="settings-bio">Bio <small>{formData.bio.length}/100</small></label>
-                                    <textarea id="settings-bio" className="ep-settings-control ep-settings-bio" value={formData.bio} onChange={e => handleChange('bio', e.target.value)} maxLength={100} placeholder="Cuéntale a la gente sobre ti" />
+                                    <div className="mention-input-wrap"><textarea id="settings-bio" ref={bioInputRef} className="ep-settings-control ep-settings-bio" value={formData.bio} {...bioMentions.inputProps} maxLength={100} placeholder="Cuéntale a la gente sobre ti (usa @ para mencionar)" /><MentionSuggestions autocomplete={bioMentions} /></div>
                                 </div>
                             </section>
 
@@ -845,10 +845,20 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                             <section className="ep-settings-card ep-settings-style-card">
                                 <div className="ep-settings-row">
                                     <label>Banner <small>Opcional</small></label>
-                                    <button type="button" className="ep-settings-banner" onClick={() => bannerInputRef.current?.click()}>
-                                        {bannerPreview ? <img src={bannerPreview} alt="Banner del perfil" /> : <span>Añadir un banner para tu perfil</span>}
-                                        <span className="ep-settings-banner-action">{bannerPreview ? 'Cambiar' : 'Subir imagen'}</span>
-                                    </button>
+                                    <div className="ep-settings-banner-wrap">
+                                        <button type="button" className="ep-settings-banner" onClick={() => bannerInputRef.current?.click()} aria-label={bannerPreview ? 'Cambiar banner' : 'Subir banner'}>
+                                            {bannerPreview ? <img src={bannerPreview} alt="Banner del perfil" /> : <span>Añadir un banner para tu perfil</span>}
+                                        </button>
+                                        <span className="ep-settings-banner-actions">
+                                            {bannerPreview && <button type="button" className="ep-settings-banner-action" onClick={() => { setBannerFile(null); setBannerPreview(null) }}>Quitar</button>}
+                                            <button type="button" className="ep-settings-banner-action" onClick={() => bannerInputRef.current?.click()}>{bannerPreview ? 'Cambiar' : 'Subir imagen'}</button>
+                                        </span>
+                                    </div>
+                                    {!bannerPreview && savedBannerPreviewRef.current && (
+                                        <button type="button" className="ep-settings-banner-undo" onClick={() => setBannerPreview(savedBannerPreviewRef.current)}>
+                                            Se quitará al guardar · <b>Deshacer</b>
+                                        </button>
+                                    )}
                                 </div>
                                 <div className="ep-settings-row ep-settings-accent-row">
                                     <details className="ep-settings-accent-picker">
@@ -873,7 +883,6 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                                     <ProfileFontControls nameFont={formData.name_font} bioFont={formData.bio_font} onApply={applyProfileFont} onPreview={previewProfileFont} idPrefix="settings" />
                                 </div>
 
-                                <FavoriteWorksEditor value={formData.favorite_works} onChange={value => handleChange('favorite_works', value)} />
                                 <div className="ep-settings-row">
                                     <label>Canción del perfil</label>
                                     {formData.profile_song && typeof formData.profile_song === 'object' ? <div className="ep-settings-song-selected">
@@ -1226,59 +1235,11 @@ export default function EditProfile({ onClose, standalone = false, pwaPage = fal
                                         </span>
                                     </label>
                                     
-                                    {formData.profile_song && typeof formData.profile_song === 'object' ? (
-                                        <div className="ep-favorite-selected">
-                                            <img src={formData.profile_song.cover} alt="" className="square-cover" style={{ borderRadius: '4px' }} />
-                                            <div className="ep-favorite-name" style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-                                                <span>{formData.profile_song.name}</span>
-                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{formData.profile_song.artist}</span>
-                                            </div>
-                                            <button type="button" className="ep-remove-btn" onClick={() => handleChange('profile_song', null)}>
-                                                <IconClose />
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <div style={{ position: 'relative' }}>
-                                            <input
-                                                type="text"
-                                                className="ep-input"
-                                                placeholder="Buscar canción o artista..."
-                                                value={songSearchQuery}
-                                                onChange={e => setSongSearchQuery(e.target.value)}
-                                            />
-                                            {isSearchingSong && <div className="ep-search-loading">Buscando...</div>}
-                                            
-                                            {songSearchResults.length > 0 && (
-                                                <div className="ep-search-results">
-                                                    {songSearchResults.map(track => (
-                                                        <button
-                                                            key={track.trackId}
-                                                            type="button"
-                                                            className="ep-search-result"
-                                                            onClick={() => {
-                                                                handleChange('profile_song', track)
-                                                                setSongSearchQuery('')
-                                                                setSongSearchResults([])
-                                                            }}
-                                                        >
-                                                            <img src={track.cover} alt="" className="square-cover" style={{ borderRadius: '4px' }} />
-                                                            <div className="ep-search-result-name" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
-                                                                <span>{track.name}</span>
-                                                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{track.artist}</span>
-                                                            </div>
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
+                                    <ProfileSongPicker value={formData.profile_song} onChange={value => handleChange('profile_song', value)} />
                                 </div>
                             </>
                         )}
 
-                        {/* ── FAVORITOS ── */}
-                        {showProfileSections && standalone && <div className="ep-settings-section-divider" aria-hidden="true" />}
-                        {(activeSection === 'favorites' || standalone && activeSection !== 'blocked') && <FavoriteWorksEditor value={formData.favorite_works} onChange={value => handleChange('favorite_works', value)} />}
 
                         {/* ── REDES SOCIALES ── */}
                         {showProfileSections && standalone && <div className="ep-settings-section-divider" aria-hidden="true" />}

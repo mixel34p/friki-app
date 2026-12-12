@@ -25,6 +25,9 @@ import Connections from './pages/Connections'
 import CompareProfiles from './pages/CompareProfiles'
 import UserReviews from './pages/UserReviews'
 import UserDiary from './pages/UserDiary'
+import UserLibrary from './pages/UserLibrary'
+import FavoritesEditor from './pages/FavoritesEditor'
+import LogPage from './pages/LogPage'
 import UserTierlists from './pages/UserTierlists'
 import UserTemplates from './pages/UserTemplates'
 import ReviewDetail from './pages/ReviewDetail'
@@ -259,6 +262,9 @@ function App() {
             <Route path="/profile/:username?" element={<Profile />} />
             <Route path="/profile/:username/reviews" element={<UserReviews />} />
             <Route path="/profile/:username/diary" element={<UserDiary />} />
+            <Route path="/profile/:username/library/:category" element={<UserLibrary />} />
+            <Route path="/favorites/edit" element={<ProtectedRoute><FavoritesEditor /></ProtectedRoute>} />
+            <Route path="/log/:category?" element={<ProtectedRoute><LogPage /></ProtectedRoute>} />
             <Route path="/profile/:username/tierlists" element={<UserTierlists />} />
             <Route path="/profile/:username/templates" element={<UserTemplates />} />
             <Route path="/settings" element={<ProtectedRoute><SettingsRoute /></ProtectedRoute>} />

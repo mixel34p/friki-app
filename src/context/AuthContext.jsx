@@ -25,20 +25,17 @@ export function AuthProvider({ children }) {
             session,
             profile: accountProfile || null,
         }
-        setAccounts(previous => {
-            const next = [entry, ...previous.filter(account => account.id !== entry.id)]
-            localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next))
-            return next
-        })
+        // Siempre sobre lo guardado (no sobre el estado de React, que puede ir atrasado y borrar cuentas).
+        const next = [entry, ...readSavedAccounts().filter(account => account.id !== entry.id)]
+        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next))
+        setAccounts(next)
     }, [])
 
     const forgetSavedAccount = useCallback(accountId => {
         if (!accountId) return
-        setAccounts(previous => {
-            const next = previous.filter(account => account.id !== accountId)
-            localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next))
-            return next
-        })
+        const next = readSavedAccounts().filter(account => account.id !== accountId)
+        localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next))
+        setAccounts(next)
     }, [])
 
     const rememberCurrentAccount = useCallback(async () => {
@@ -67,7 +64,7 @@ export function AuthProvider({ children }) {
 
     const removeAccount = useCallback(async accountId => {
         const { data } = await supabase.auth.getSession()
-        if (data.session?.user?.id === accountId) await supabase.auth.signOut()
+        if (data.session?.user?.id === accountId) await supabase.auth.signOut({ scope: 'local' })
         forgetSavedAccount(accountId)
     }, [forgetSavedAccount])
 
@@ -124,13 +121,13 @@ export function AuthProvider({ children }) {
                     // Just update user, don't reload profile
                     if (session?.user) {
                         setUser(session.user)
-                        setAccounts(previous => {
-                            const existing = previous.find(account => account.id === session.user.id)
-                            if (!existing) return previous
-                            const next = [{ ...existing, session }, ...previous.filter(account => account.id !== session.user.id)]
+                        // Actualiza el token de esa cuenta sin cambiar el orden ni tocar las demás.
+                        const saved = readSavedAccounts()
+                        if (saved.some(account => account.id === session.user.id)) {
+                            const next = saved.map(account => (account.id === session.user.id ? { ...account, session } : account))
                             localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next))
-                            return next
-                        })
+                            setAccounts(next)
+                        }
                     }
                 }
             }
@@ -248,19 +245,29 @@ export function AuthProvider({ children }) {
         if (error) throw error
     }
 
+    /**
+     * Cierra sesión SOLO de la cuenta actual y en este navegador:
+     * - scope 'local' para no echar a esa cuenta de sus otros dispositivos;
+     * - la cuenta sale de la lista de cuentas guardadas;
+     * - si hay otra cuenta guardada se entra en ella. Devuelve su perfil, o null si no quedaba ninguna.
+     */
     const signOut = async () => {
         const { data } = await supabase.auth.getSession()
         const currentUserId = data.session?.user?.id
-        if (currentUserId) {
-            const { data: accountProfile, error } = await supabase
-                .from('profiles')
-                .select('id')
-                .eq('id', currentUserId)
-                .maybeSingle()
-            if (!error && !accountProfile) forgetSavedAccount(currentUserId)
-            else if (error) console.warn('No se pudo comprobar el perfil antes de cerrar sesión:', error)
+        const others = readSavedAccounts().filter(account => account.id !== currentUserId && account.session?.refresh_token)
+        if (currentUserId) forgetSavedAccount(currentUserId)
+        await supabase.auth.signOut({ scope: 'local' })
+        for (const account of others) {
+            const { error } = await supabase.auth.setSession({
+                access_token: account.session.access_token,
+                refresh_token: account.session.refresh_token,
+            })
+            if (!error) return account.profile || null
+            // Esa sesión guardada no sirve ahora mismo: se prueba la siguiente, pero la cuenta NO se borra
+            // de la lista (solo se cierra la cuenta que pidió cerrar sesión).
+            console.warn('No se pudo entrar en la cuenta guardada', account.id, error)
         }
-        await supabase.auth.signOut()
+        return null
     }
 
     const updateProfile = async (updates) => {

@@ -1,5 +1,5 @@
 
-import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import DefaultAvatar from '../components/DefaultAvatar'
@@ -14,18 +14,22 @@ import remarkGfm from 'remark-gfm'
 import { useToast } from '../components/Toast'
 import FollowsModal from '../components/FollowsModal'
 import EditProfile from './EditProfile'
+import ProfileLibrary from '../components/ProfileLibrary'
 import LibraryGrid from '../components/LibraryGrid'
 import ListLikeButton from '../components/ListLikeButton'
-import { getPostsByUser } from '../lib/postService'
+import { getPinnedPosts, getPostsByUser, pinnedPostIds } from '../lib/postService'
+import { entryCover, entryPath, entryTitle, formatRating, getLatestLibraryEntries } from '../lib/libraryShelfService'
 import { navigateBackOrHome } from '../lib/navigation'
 import { navigatePwaRoute } from '../lib/pwaRouteTransition'
-import { PostCard } from './Home'
+import { FeedCard, PostCard } from './Home'
+import { getReposts } from '../lib/repostService'
 
 import LoadingSpinner from '../components/LoadingSpinner'
 import './Profile.css'
-import { workHref } from '../lib/workTypes'
 import { SocialIcons } from '../components/SocialIcons'
 import SEO from '../components/SEO'
+import { findMentions } from '../lib/mentions'
+import useMentionProfiles from '../hooks/useMentionProfiles'
 
 /* ── SVG icons ── */
 const IconEdit = () => (
@@ -145,6 +149,51 @@ function extractBannerPalette(imageUrl) {
 
 
 
+const LATEST_TYPE_LABEL = { anime: 'Anime', game: 'Juego', manga: 'Manga' }
+const latestWhen = value => {
+    const days = Math.floor((Date.now() - new Date(value).getTime()) / 86400000)
+    if (!Number.isFinite(days) || days < 1) return 'Hoy'
+    if (days === 1) return 'Ayer'
+    if (days < 7) return `Hace ${days} días`
+    if (days < 30) return `Hace ${Math.floor(days / 7)} sem.`
+    return new Date(value).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+}
+
+/** Post fijado en la cabecera: con imagen solo la imagen; sin imagen, el texto en la burbuja de color. */
+function PinnedPostTile({ post }) {
+    const media = Array.isArray(post.media) ? post.media : []
+    const hidden = Boolean(post.contains_spoiler || post.is_sensitive)
+    const accent = post.author?.theme_color || 'var(--brand-primary)'
+    const eye = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22" /></svg>
+    return (
+        <Link to={`/posts/${post.id}`} className={`profile-pinned-tile${media.length ? ' has-media' : ' is-text'}${hidden ? ' is-hidden' : ''}`}
+            style={!media.length && !hidden ? { background: accent, color: getAccentTextColor(post.author?.theme_color) } : undefined}
+            aria-label={media.length ? 'Abrir publicación fijada' : `Abrir publicación fijada: ${post.body || ''}`}>
+            {media.length ? <img src={media[0].url} alt="" loading="lazy" decoding="async" /> : !hidden && <span className="profile-pinned-text">{post.body}</span>}
+            {hidden && <span className="profile-pinned-veil">{eye}</span>}
+        </Link>
+    )
+}
+
+// La bio admite @menciones: se convierten en enlaces internos al perfil (sin notificar a nadie).
+const BIO_MARKDOWN_COMPONENTS = {
+    a: ({ href = '', children, ...props }) => href.startsWith('/profile/')
+        ? <Link className="post-mention-link" to={href}>{children}</Link>
+        : <a href={href} {...props}>{children}</a>,
+}
+function linkBioMentions(text, mentions) {
+    const known = new Map(mentions.filter(mention => mention.profile?.username).map(mention => [mention.username.toLowerCase(), mention.profile.username]))
+    let output = ''
+    let cursor = 0
+    for (const match of findMentions(text)) {
+        const username = known.get(match.username.toLowerCase())
+        if (!username) continue
+        output += text.slice(cursor, match.start) + `[@${match.username}](/profile/${encodeURIComponent(username)})`
+        cursor = match.end
+    }
+    return output + text.slice(cursor)
+}
+
 export default function Profile() {
     const { username } = useParams()
     const location = useLocation()
@@ -159,7 +208,11 @@ export default function Profile() {
     const [followsModal, setFollowsModal] = useState({ isOpen: false, type: 'followers' })
     const [isPlaying, setIsPlaying] = useState(false)
     const audioRef = useRef(null)
-    const [activeProfileTab, setActiveProfileTab] = useState('actividad')
+    const [activeProfileTab, setActiveProfileTab] = useState('biblioteca')
+    const bioMentionProfiles = useMentionProfiles(useMemo(() => [profile?.bio || ''], [profile?.bio]))
+    const bioWithMentions = linkBioMentions(profile?.bio || '', bioMentionProfiles)
+    // «Compartidos»: posts y reseñas de otras personas que este perfil ha reposteado (se carga al abrir la pestaña).
+    const [sharedItems, setSharedItems] = useState({ userId: null, loading: false, error: '', items: [] })
     const [userLists, setUserLists] = useState([])
     const [userTemplates, setUserTemplates] = useState([])
     const [profileListsLoading, setProfileListsLoading] = useState(true)
@@ -173,14 +226,6 @@ export default function Profile() {
 
     const { toast } = useToast()
     const isOwnProfile = !username || username === myProfile?.username
-    const profileFavorites = Array.isArray(profile?.favorite_works) && profile.favorite_works.length > 0
-        ? profile.favorite_works
-        : [
-            ...(profile?.favorite_games || []).map(item => ({ ...item, id: String(item.id), type: 'game', title: item.title || item.name, cover_url: item.cover_url || item.image_url })),
-            ...(profile?.favorite_animes || []).map(item => ({ ...item, id: String(item.id), type: 'anime', title: item.title || item.name, cover_url: item.cover_url || item.image_url })),
-            ...(profile?.favorite_manga || []).map(item => ({ ...item, id: String(item.id), type: 'manga', title: item.title || item.name, cover_url: item.cover_url || item.image_url })),
-        ].slice(0, 4)
-
     useLayoutEffect(() => {
         const header = profileHeaderRef.current
         const identity = profileIdentityRef.current
@@ -222,6 +267,33 @@ export default function Profile() {
         layout.style.setProperty('--profile-tail-bg', background)
         return () => layout.style.removeProperty('--profile-tail-bg')
     }, [profile?.id, profile?.theme_color, profile?.banner_color, bannerColors])
+
+    const [pinnedPosts, setPinnedPosts] = useState([])
+    // «Lo último»: la última obra registrada, en el hueco entre el botón y los fijados (solo PC).
+    const [latestEntries, setLatestEntries] = useState([])
+    useEffect(() => {
+        let active = true
+        setLatestEntries([])
+        if (!profile?.id || !pinnedPostIds(profile).length) return () => { active = false }
+        getLatestLibraryEntries(profile.id, 2)
+            .then(entries => { if (active) setLatestEntries(entries) })
+            .catch(() => {})
+        return () => { active = false }
+    }, [profile?.id, (profile?.pinned_post_ids || []).length > 0])
+    useEffect(() => {
+        let active = true
+        if (!profile?.id || !pinnedPostIds(profile).length) {
+            setPinnedPosts([])
+            return () => { active = false }
+        }
+        getPinnedPosts(profile)
+            .then(posts => { if (active) setPinnedPosts(posts) })
+            .catch(error => {
+                console.error('No se pudieron cargar los posts fijados:', error)
+                if (active) setPinnedPosts([])
+            })
+        return () => { active = false }
+    }, [profile?.id, (profile?.pinned_post_ids || []).join(',')])
 
     useEffect(() => {
         let active = true
@@ -281,10 +353,38 @@ export default function Profile() {
         const observer = new ResizeObserver(updateColumns)
         observer.observe(grid)
         return () => observer.disconnect()
-    }, [profilePosts.length, activeProfileTab])
+    }, [profilePosts.length, activeProfileTab, sharedItems.items.length, sharedItems.loading])
 
+    const sharedRequested = useRef(null)
+    useEffect(() => {
+        // Una carga por perfil; sin depender del propio estado (si no, la carga se cancelaba a sí misma).
+        if (activeProfileTab !== 'compartidos' || !profile?.id || sharedRequested.current === profile.id) return undefined
+        sharedRequested.current = profile.id
+        let active = true
+        let finished = false
+        setSharedItems({ userId: profile.id, loading: true, error: '', items: [] })
+        getReposts(profile.id, { limit: 60 })
+            .then(items => { finished = true; if (active) setSharedItems({ userId: profile.id, loading: false, error: '', items }) })
+            .catch(error => {
+                finished = true
+                console.error('No se pudo cargar lo compartido:', error)
+                if (active) setSharedItems({ userId: profile.id, loading: false, error: 'No se pudo cargar lo compartido.', items: [] })
+            })
+        return () => { active = false; if (!finished) sharedRequested.current = null }
+    }, [activeProfileTab, profile?.id])
+    const sharedColumns = Array.from({ length: profilePostColumnCount }, () => ({ height: 0, items: [] }))
+    sharedItems.items.forEach(item => {
+        const body = item.type === 'post' ? item.post.body : item.review.review_text
+        const column = sharedColumns.reduce((best, current) => (current.height < best.height ? current : best), sharedColumns[0])
+        column.items.push(item)
+        column.height += 64 + (body ? Math.min(150, Math.ceil(body.length / 34) * 22) : 0) + (item.type === 'review' || item.post.media?.length ? 220 : 0)
+    })
+
+    // Los fijados se ven en la cabecera del perfil, no en la pestaña Posts.
+    const pinnedIds = pinnedPostIds(profile)
+    const visibleProfilePosts = profilePosts.filter(post => !pinnedIds.includes(post.id))
     const profilePostColumns = Array.from({ length: profilePostColumnCount }, () => ({ height: 0, posts: [] }))
-    profilePosts.forEach(post => {
+    visibleProfilePosts.forEach(post => {
         const target = profilePostColumns.reduce((shortest, column, index, columns) =>
             column.height < columns[shortest].height ? index : shortest, 0)
         const estimatedHeight = 58 + (post.body ? Math.min(130, Math.ceil(post.body.length / 34) * 20) : 0) + (post.media?.length ? 150 : 0)
@@ -629,7 +729,7 @@ export default function Profile() {
 
                 <div className="profile-header-card">
                     <div className="profile-header-inner">
-                        <div className={`profile-header-columns ${profileFavorites.length ? 'has-favorites' : 'without-favorites'}`}>
+                        <div className={`profile-header-columns ${pinnedPosts.length ? 'has-pinned' : 'without-favorites'}`}>
                             <div className={`profile-identity ${profile.location ? 'has-location' : 'no-location'}`} ref={profileIdentityRef}>
 
                             <div className="profile-identity-heading">
@@ -684,7 +784,7 @@ export default function Profile() {
 
                             {profile.bio && (
                                 <div className="profile-bio markdown-content" style={{ fontFamily: profile.bio_font === 'inherit' ? getProfileFontStack(profile.name_font) : getProfileFontStack(profile.bio_font, 'sans') }}>
-                                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{profile.bio}</ReactMarkdown>
+                                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={BIO_MARKDOWN_COMPONENTS}>{bioWithMentions}</ReactMarkdown>
                                 </div>
                             )}
 
@@ -729,33 +829,38 @@ export default function Profile() {
 
                         </div>
 
-                                                    <div className="profile-header-favorites">
-                                <div className="profile-favorites-section">
-                                    {profileFavorites.length > 0 && <>
-                                        <div className="profile-favorites-header">
-                                            <h3 className="profile-favorites-title">
-                                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
-                                                    <path d="m12 2.8 2.86 5.8 6.4.93-4.63 4.51 1.09 6.37L12 17.4l-5.72 3.01 1.09-6.37-4.63-4.51 6.4-.93L12 2.8z" />
-                                                </svg>
-                                                FAVORITOS
-                                            </h3>
-                                        </div>
-                                        <div className="profile-favorites-block">
-                                            <div className={`profile-favorites-grid profile-favorites-grid--count-${profileFavorites.length}`}>
-                                                {profileFavorites.map((item, index) => <Link
-                                                    key={`${item.type}:${item.id}:${index}`}
-                                                    to={workHref(item.type, item.id)}
-                                                    className="profile-favorite-poster"
-                                                    aria-label={`Ver ${item.title}`}
-                                                >
-                                                    {item.cover_url ? <img src={item.cover_url} alt={item.title} /> : <div className="no-cover">{item.title}</div>}
-                                                    <div className="profile-favorite-overlay"><span>{item.title}</span></div>
-                                                </Link>)}
-                                            </div>
-                                        </div>
-                                    </>}
+                        {pinnedPosts.length > 0 && (
+                            <div className="profile-header-side">
+                                {latestEntries.length > 0 && (
+                                    <div className="profile-latest">
+                                        <span className="profile-latest-label">Lo último</span>
+                                        {latestEntries.map(entry => (
+                                            <Link key={entry.id} to={entryPath(entry)} className="profile-latest-item">
+                                                <span className="profile-latest-cover">
+                                                    {entryCover(entry) && <img src={entryCover(entry)} alt="" loading="lazy" />}
+                                                </span>
+                                                <span className="profile-latest-copy">
+                                                    <strong>{entryTitle(entry)}</strong>
+                                                    <span className="profile-latest-meta">
+                                                        <span>{LATEST_TYPE_LABEL[entry.work_type] || 'Obra'}</span>
+                                                        {formatRating(entry.rating) && (
+                                                            <span className="profile-latest-rating">
+                                                                <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.6l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z" /></svg>
+                                                                {formatRating(entry.rating)}
+                                                            </span>
+                                                        )}
+                                                        <span>{latestWhen(entry.created_at)}</span>
+                                                    </span>
+                                                </span>
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="profile-pinned-posts">
+                                    {pinnedPosts.map(post => <PinnedPostTile key={post.id} post={post} />)}
                                 </div>
                             </div>
+                        )}
 
                         </div>
                     </div>
@@ -765,8 +870,10 @@ export default function Profile() {
             {/* --- PROFILE SECTION TABS --- */}
             <div className="profile-section-tabs">
                 {[
-                    { id: 'actividad', label: 'Actividad' },
+                    { id: 'biblioteca', label: 'Biblioteca' },
+                    { id: 'actividad', label: 'Reseñas' },
                     { id: 'posts', label: 'Posts' },
+                    { id: 'compartidos', label: 'Compartidos' },
                     { id: 'tierlists', label: 'Tierlists' },
                 ].map(tab => (
                     <button
@@ -783,6 +890,9 @@ export default function Profile() {
                 {activeProfileTab === 'actividad' && (
                     profile && <LibraryGrid profile={profile} userId={profile.id} username={profile.username} wishlist={profile.wishlist} />
                 )}
+                {activeProfileTab === 'biblioteca' && profile && (
+                    <ProfileLibrary profile={profile} username={profile.username} />
+                )}
                 {activeProfileTab === 'posts' && (
                     <section className="profile-posts-section" aria-label={`Posts de ${profile?.display_name || profile?.username || 'este perfil'}`}>
                         {profilePostsLoading
@@ -797,7 +907,7 @@ export default function Profile() {
                             </div>
                             : profilePostsError
                                 ? <p className="profile-posts-state">{profilePostsError}</p>
-                                : profilePosts.length
+                                : visibleProfilePosts.length
                                     ? <div className="profile-posts-grid" ref={profilePostsGridRef} style={{ '--profile-post-columns': profilePostColumnCount }}>
                                         {profilePostColumns.map((column, columnIndex) => <div className="profile-post-column" key={columnIndex}>
                                             {column.posts.map(post => <div className={`profile-post-item${post.media?.length ? '' : ' is-text-only'}`} key={post.id}>
@@ -806,6 +916,23 @@ export default function Profile() {
                                         </div>)}
                                     </div>
                                     : <p className="profile-posts-state">Todavía no hay posts.</p>}
+                    </section>
+                )}
+                {activeProfileTab === 'compartidos' && (
+                    <section className="profile-posts-section" aria-label={`Compartido por ${profile?.display_name || profile?.username || 'este perfil'}`}>
+                        {sharedItems.loading || sharedItems.userId !== profile?.id
+                            ? <p className="profile-posts-state">Cargando…</p>
+                            : sharedItems.error
+                                ? <p className="profile-posts-state">{sharedItems.error}</p>
+                                : sharedItems.items.length
+                                    ? <div className="profile-posts-grid" ref={profilePostsGridRef} style={{ '--profile-post-columns': profilePostColumnCount }}>
+                                        {sharedColumns.map((column, columnIndex) => <div className="profile-post-column" key={columnIndex}>
+                                            {column.items.map(item => <div className={`profile-post-item${item.type === 'post' && !item.post.media?.length ? ' is-text-only' : ''}`} key={item.key}>
+                                                <FeedCard item={item} showSharedBy={false} useDesktopMediaSizing />
+                                            </div>)}
+                                        </div>)}
+                                    </div>
+                                    : <p className="profile-posts-state">Todavía no ha compartido nada.</p>}
                     </section>
                 )}
                 {activeProfileTab === 'tierlists' && (

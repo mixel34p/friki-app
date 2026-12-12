@@ -237,9 +237,21 @@ export async function createInvitationCard(profile, url) {
     ctx.fillStyle = '#9a9a9a'
     fitText(ctx, 'Escanea para ver mi perfil', center - 34, footerY + 112, 250, 20, 400, bodyFont)
     fitText(ctx, new URL(url).host, center - 34, footerY + 146, 250, 18, 400, bodyFont)
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#777777'
-    fitText(ctx, 'geeksphere', center, card.y + card.height - 28, card.width - 80, 20, 600, headingFont)
+    // Pie: logo + «GeekSphere» centrados, como la marca de la app.
+    const logo = await loadImage('/icons/logo.png')
+    const brandY = card.y + card.height - 34
+    ctx.font = `700 25px ${headingFont}`
+    const brandText = 'GeekSphere'
+    const textWidth = ctx.measureText(brandText).width
+    const logoSize = logo ? 32 : 0
+    const brandGap = logo ? 10 : 0
+    const brandX = center - (logoSize + brandGap + textWidth) / 2
+    if (logo) ctx.drawImage(logo, brandX, brandY - logoSize / 2, logoSize, logoSize)
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = '#d4d4d8'
+    ctx.fillText(brandText, brandX + logoSize + brandGap, brandY + 1)
+    ctx.textBaseline = 'alphabetic'
     return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('No se pudo crear la imagen.')), 'image/png'))
 }
 

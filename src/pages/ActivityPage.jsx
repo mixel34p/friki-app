@@ -41,6 +41,9 @@ function notificationMessage(item) {
     comment_list: 'ha comentado en tu lista',
     like_post: 'le ha gustado tu publicación',
     mention_post: 'te ha mencionado en una publicación',
+    mention_comment: 'te ha mencionado en un comentario',
+    repost_post: 'ha compartido tu publicación',
+    repost_review: 'ha compartido tu reseña',
     like: 'ha indicado que le gusta una de tus publicaciones',
     comment: 'ha comentado en una de tus listas',
     connection_request: 'quiere conectar contigo',
@@ -81,6 +84,7 @@ const PAGE_SIZE = 100
 const ACTOR_NOTIFICATION_TYPES = [
   'follow', 'like_list', 'like_tierlist', 'like_review', 'comment_review',
   'like_post', 'comment_post', 'mention_post', 'comment_list', 'like', 'comment', 'connection_request', 'connection_accepted',
+  'repost_post', 'repost_review', 'mention_comment',
 ]
 
 function parseListContent(content) {
@@ -129,8 +133,9 @@ function notificationActors(item) {
 }
 
 function activityIcon(type) {
-  if (type === 'mention_post') return <><circle cx="12" cy="12" r="4"/><path d="M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-3.3 6.5"/></>
+  if (type?.startsWith('mention_')) return <><circle cx="12" cy="12" r="4"/><path d="M16 8v6a2 2 0 0 0 4 0v-2a8 8 0 1 0-3.3 6.5"/></>
   if (type === 'follow') return <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></>
+  if (type?.startsWith('repost_')) return <path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>
   if (type?.startsWith('comment_')) return <><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></>
   return <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
 }
@@ -138,8 +143,9 @@ function activityIcon(type) {
 function collapseDayLikes(items) {
   const collapsed = new Map()
   items.forEach(item => {
-    const isLike = item.type?.startsWith('like_') || item.type === 'like'
-    const key = isLike && item.resource_id
+    // Se agrupan por publicación/lista/reseña los me gusta, los comentarios y los compartidos del mismo día.
+    const groupable = item.type?.startsWith('like_') || item.type === 'like' || item.type?.startsWith('comment_') || item.type?.startsWith('repost_')
+    const key = groupable && item.resource_id
       ? `${item.type}:${item.resource_type || ''}:${item.resource_id}`
       : `notification:${item.id}`
     const existing = collapsed.get(key)
@@ -171,7 +177,8 @@ function collapseRepeatedFollows(items) {
 
 function notificationResourceType(item) {
   if (item.resource_type) return item.resource_type
-  if (item.type === 'like_post' || item.type === 'comment_post') return 'post'
+  if (item.type === 'like_post' || item.type === 'comment_post' || item.type === 'repost_post') return 'post'
+  if (item.type === 'repost_review') return 'review'
   if (item.type === 'comment_list') return 'list'
   if (item.type === 'like_list') return 'list'
   if (item.type === 'like_tierlist') return 'tierlist'
@@ -191,10 +198,13 @@ function activityCopy(item) {
     return <strong>{name}</strong>
   }
   const action = text => <span className="activity-message-link">{text}</span>
-  if (type?.startsWith('like_') || type === 'like') {
-    if (total <= 1) return <>{actorName(0)} {action(`le ha dado me gusta a ${thing}`)}</>
-    return <>{actorName(0)}{total === 2 ? <> y {actorName(1, 'otra persona')}</> : <>, {actorName(1, 'otra persona')} y {total - 2} más</>} {action(`han dado me gusta a ${thing}`)}</>
-  }
+  // «Ana», «Ana y Luis», «Ana, Luis y 3 más» + la acción en singular o plural.
+  const group = (single, plural) => total <= 1
+    ? <>{actorName(0)} {action(single)}</>
+    : <>{actorName(0)}{total === 2 ? <> y {actorName(1, 'otra persona')}</> : <>, {actorName(1, 'otra persona')} y {total - 2} más</>} {action(plural)}</>
+  if (type?.startsWith('like_') || type === 'like') return group(`le ha dado me gusta a ${thing}`, `han dado me gusta a ${thing}`)
+  if (type?.startsWith('comment_') && total > 1) return group('', `han comentado en ${thing}`)
+  if (type?.startsWith('repost_') && total > 1) return group('', `han compartido ${thing}`)
   if (type === 'follow') return <>{actorName(0)} {action('ha empezado a seguirte')}</>
   return <>{actorName(0)} {action(notificationMessage(item))}</>
 }
@@ -649,7 +659,7 @@ export default function ActivityPage() {
                               <span className="activity-feed-avatar" style={{ borderColor: actor.theme_color || 'var(--brand-primary)' }}>
                                 {actor.avatar_url ? <img src={actor.avatar_url} alt="" /> : <DefaultAvatar accent={actor.theme_color} />}
                               </span>
-                              {index === actors.length - 1 && <i className={`activity-type-badge ${isFollow ? 'follow' : isComment ? 'activity-comment' : 'like'}`}>
+                              {index === actors.length - 1 && <i className={`activity-type-badge ${isFollow ? 'follow' : isComment ? 'activity-comment' : item.type?.startsWith('repost_') ? 'repost' : 'like'}`}>
                                 <svg viewBox="0 0 24 24" aria-hidden="true">{activityIcon(item.type)}</svg>
                               </i>}
                             </span>

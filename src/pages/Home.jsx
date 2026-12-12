@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import SpoilerNotice from '../components/reviews/SpoilerNotice'
 import { useAuth } from '../context/AuthContext'
 import DefaultAvatar from '../components/DefaultAvatar'
 import MentionText from '../components/MentionText'
 import { getHomePosts } from '../lib/postService'
-import { getHomeSnapshot, getFollowingUserIds } from '../lib/homeService'
+import { getReposts, mergeFeed } from '../lib/repostService'
+import { getHomeSnapshot, getFollowingUserIds, getFriendUserIds } from '../lib/homeService'
 import { navigatePwaRoute } from '../lib/pwaRouteTransition'
 import { getUsersByCommonWorks } from '../lib/discoverUsersService'
 import { formatRelativeDate } from '../lib/formatRelativeDate'
@@ -70,9 +71,10 @@ export function PostCard({ post, hideAvatar = false, hideAuthor = false, useDesk
     const handleMediaLoad = event => {
         const image = event.currentTarget
         const isMobile = window.innerWidth <= 600
+        // Imagen a todo el ancho de la columna (desde el avatar), con un tope de alto razonable.
         const maxHeight = useDesktopMediaSizing
-            ? 260
-            : Math.min(window.innerHeight * .42, isMobile ? 220 : 260)
+            ? 320
+            : Math.min(window.innerHeight * .5, isMobile ? 280 : 320)
         const proportionalHeight = image.parentElement.clientWidth * image.naturalHeight / Math.max(1, image.naturalWidth)
         setMediaFrameHeight(Math.min(proportionalHeight, maxHeight))
     }
@@ -104,6 +106,8 @@ export function PostCard({ post, hideAvatar = false, hideAuthor = false, useDesk
             <time dateTime={post.created_at}>{formatRelativeDate(post.created_at)}</time>
         </header>
         <div className={`home-post-content${media.length ? ' has-media' : ''}`}>
+            {/* Con imagen y texto: primero el texto y debajo la imagen. */}
+            {postText}
             {!!media.length && (hasWarning && !revealed
                 ? <button className="home-post-media-trigger" type="button" onClick={() => setRevealed(true)} aria-label={`Mostrar ${warning}`}>
                     <span className="home-post-media count-1 is-obscured" style={mediaFrameHeight ? { height: `${mediaFrameHeight}px` } : undefined}>
@@ -114,9 +118,81 @@ export function PostCard({ post, hideAvatar = false, hideAuthor = false, useDesk
                 : <MediaLink className="home-post-media-link" {...(onOpen ? { type: 'button', onClick: onOpen } : { to: `/posts/${post.id}` })} aria-label={`Abrir publicación de ${name}`}><span className="home-post-media count-1" style={mediaFrameHeight ? { height: `${mediaFrameHeight}px` } : undefined}>
                     {media[0] && <img src={media[0].url} alt={media[0].name || ''} loading="lazy" onLoad={handleMediaLoad} />}
                 </span></MediaLink>)}
-            {postText}
         </div>
     </article>
+}
+
+const REPOST_PATH = 'm17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3'
+
+/** Reparte el muro en dos columnas por altura estimada (posts, reseñas compartidas…). */
+export function splitFeedColumns(items) {
+    return items.reduce((columns, item) => {
+        const body = item.type === 'post' ? item.post.body : item.review.review_text
+        const hasImage = item.type === 'review' || Boolean(item.post.media?.length)
+        const estimatedHeight = 64 + (body ? Math.min(150, Math.ceil(body.length / 34) * 22) : 0) + (hasImage ? 190 : 0) + (item.reposter ? 20 : 0)
+        const target = columns[0].height <= columns[1].height ? 0 : 1
+        columns[target].height += estimatedHeight + 12
+        columns[target].items.push(item)
+        return columns
+    }, [{ height: 0, items: [] }, { height: 0, items: [] }])
+}
+
+/** «↻ Compartido por Nombre» encima de lo compartido. */
+function SharedBy({ reposter }) {
+    if (!reposter) return null
+    const name = reposter.display_name || reposter.username || 'alguien'
+    return <Link className="home-shared-by" to={reposter.username ? `/profile/${reposter.username}` : '/profile'}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={REPOST_PATH} /></svg>
+        <span>Compartido por <strong>{name}</strong></span>
+    </Link>
+}
+
+/** Cinco estrellas con medias. */
+function ReviewStars({ rating }) {
+    const star = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+    return <span className="home-review-stars" aria-label={`${rating} de 5 estrellas`}>
+        <span className="home-review-stars-empty">{star}{star}{star}{star}{star}</span>
+        <span className="home-review-stars-full" style={{ width: `${Math.max(0, Math.min(5, rating)) / 5 * 100}%` }}>{star}{star}{star}{star}{star}</span>
+    </span>
+}
+
+/** Reseña compartida: solo la portada como imagen (sin el texto) y las estrellas del autor, con su color, abajo a la derecha. */
+export function ReviewCard({ review }) {
+    const navigate = useNavigate()
+    const author = review.author || {}
+    const name = author.display_name || author.username || 'Usuario'
+    const rating = Number(review.rating) || 0
+    const open = event => {
+        if (event.target.closest('a, button')) return
+        navigatePwaRoute(navigate, `/reviews/${review.id}`)
+    }
+    return <article className="home-post home-review-card" style={{ '--home-post-accent': author.theme_color || 'var(--brand-primary)' }} onClick={open}
+        onKeyDown={event => { if ((event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget) { event.preventDefault(); navigatePwaRoute(navigate, `/reviews/${review.id}`) } }}
+        role="link" tabIndex={0} aria-label={`Abrir reseña de ${name}${review.work?.title ? ` sobre ${review.work.title}` : ''}`}>
+        <header className="home-post-header">
+            <Link className="home-post-author" to={author.username ? `/profile/${author.username}` : '/profile'} aria-label={`Ver perfil de ${name}`}>
+                <span className="home-post-avatar">{author.avatar_url ? <img src={author.avatar_url} alt="" loading="lazy" /> : <DefaultAvatar accent={author.theme_color} />}</span>
+                <strong>{name}</strong>
+            </Link>
+            <time dateTime={review.created_at}>{formatRelativeDate(review.created_at)}</time>
+        </header>
+        <div className="home-post-content has-media">
+            <span className="home-post-media count-1 home-review-cover">
+                {review.work?.image_url ? <img src={review.work.image_url} alt={review.work.title || ''} loading="lazy" /> : <span className="home-review-cover-fallback">{review.work?.title || 'Obra'}</span>}
+                {rating > 0 && <ReviewStars rating={rating} />}
+            </span>
+        </div>
+    </article>
+}
+
+/** Un elemento del muro: un post o algo compartido (con «Compartido por» si se pide). */
+export function FeedCard({ item, showSharedBy = true, hideAuthor = false, useDesktopMediaSizing = false }) {
+    return <div className="home-feed-item">
+        {showSharedBy && item.reposter && <SharedBy reposter={item.reposter} />}
+        {item.type === 'post'
+            ? <PostCard post={item.post} hideAuthor={hideAuthor && !item.reposter} useDesktopMediaSizing={useDesktopMediaSizing} />
+            : <ReviewCard review={item.review} />}
+    </div>
 }
 
 export default function Home() {
@@ -126,6 +202,18 @@ export default function Home() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [activeFeed, setActiveFeed] = useState('home')
+    // Dentro de «Siguiendo»: todas las personas que sigues o solo amigos (os seguís mutuamente).
+    const [followMode, setFollowMode] = useState('following')
+    const [modeMenuOpen, setModeMenuOpen] = useState(false)
+    const modeMenuRef = useRef(null)
+    useEffect(() => {
+        if (!modeMenuOpen) return undefined
+        const close = event => { if (!modeMenuRef.current?.contains(event.target)) setModeMenuOpen(false) }
+        const escape = event => { if (event.key === 'Escape') setModeMenuOpen(false) }
+        document.addEventListener('pointerdown', close)
+        document.addEventListener('keydown', escape)
+        return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
+    }, [modeMenuOpen])
     const [snapshot, setSnapshot] = useState(null)
     const [snapshotError, setSnapshotError] = useState(false)
     const [compatibleUser, setCompatibleUser] = useState(null)
@@ -136,9 +224,14 @@ export default function Home() {
         let active = true
         setLoading(true)
         setError('')
+        // En Siguiendo / Amigos también entra lo que esa gente ha compartido («Compartido por …»).
         const loadPosts = activeFeed === 'following'
-            ? getFollowingUserIds(user?.id).then(ids => getHomePosts(30, ids, user?.id))
-            : getHomePosts(30, null, user?.id)
+            ? (followMode === 'friends' ? getFriendUserIds(user?.id) : getFollowingUserIds(user?.id)).then(async ids => {
+                const [own, shared] = await Promise.all([getHomePosts(30, ids, user?.id), getReposts(ids, { limit: 30 }).catch(() => [])])
+                // Solo posts compartidos, y nunca los tuyos (las reseñas compartidas se ven en el perfil, no aquí).
+                return mergeFeed(own, shared.filter(item => item.type === 'post' && item.post.user_id !== user?.id), 40)
+            })
+            : getHomePosts(30, null, user?.id).then(list => list.map(post => ({ key: `post:${post.id}`, type: 'post', post })))
         loadPosts
             .then(items => { if (active) setPosts(items) })
             .catch(err => {
@@ -147,7 +240,7 @@ export default function Home() {
             })
             .finally(() => { if (active) setLoading(false) })
         return () => { active = false }
-    }, [activeFeed, user?.id])
+    }, [activeFeed, followMode, user?.id])
 
     useEffect(() => {
         let active = true
@@ -215,7 +308,24 @@ export default function Home() {
         </section>}
         <nav className="home-feed-tabs" aria-label="Secciones del inicio">
             <button type="button" className={activeFeed === 'home' ? 'is-active' : ''} onClick={() => setActiveFeed('home')} aria-pressed={activeFeed === 'home'}>Inicio</button>
-            <button type="button" className={activeFeed === 'following' ? 'is-active' : ''} onClick={() => setActiveFeed('following')} aria-pressed={activeFeed === 'following'}>Siguiendo</button>
+            <span className="home-feed-mode" ref={modeMenuRef}>
+                <button type="button" className={activeFeed === 'following' ? 'is-active' : ''} aria-pressed={activeFeed === 'following'} aria-haspopup="menu" aria-expanded={modeMenuOpen}
+                    onClick={() => (activeFeed === 'following' ? setModeMenuOpen(open => !open) : setActiveFeed('following'))}>
+                    {followMode === 'friends' ? 'Amigos' : 'Siguiendo'}
+                    <svg className={modeMenuOpen ? 'is-open' : ''} viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+                {modeMenuOpen && (
+                    <span className="home-feed-mode-menu" role="menu">
+                        {[['following', 'Siguiendo', 'Todas las personas que sigues'], ['friends', 'Amigos', 'Os seguís mutuamente']].map(([mode, label, hint]) => (
+                            <button key={mode} type="button" role="menuitemradio" aria-checked={followMode === mode} className={followMode === mode ? 'is-selected' : ''}
+                                onClick={() => { setFollowMode(mode); setModeMenuOpen(false) }}>
+                                <span><strong>{label}</strong><small>{hint}</small></span>
+                                {followMode === mode && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                            </button>
+                        ))}
+                    </span>
+                )}
+            </span>
         </nav>
         {loading
             ? <section className="home-post-grid home-post-grid-skeleton" aria-label="Cargando publicaciones" aria-busy="true">
@@ -231,17 +341,11 @@ export default function Home() {
                 ? <p className="home-feed-state">{error}</p>
                 : posts.length
                     ? <section className="home-post-grid" aria-label={activeFeed === 'following' ? 'Publicaciones de personas que sigues' : 'Publicaciones'}>
-                        {posts.reduce((columns, post) => {
-                            const estimatedHeight = 64 + (post.body ? Math.min(150, Math.ceil(post.body.length / 34) * 22) : 0) + (post.media?.length ? 190 : 0)
-                            const targetColumn = columns[0].height <= columns[1].height ? 0 : 1
-                            columns[targetColumn].height += estimatedHeight + 12
-                            columns[targetColumn].posts.push(post)
-                            return columns
-                        }, [{ height: 0, posts: [] }, { height: 0, posts: [] }]).map((column, index) => <div className="home-post-column" key={index}>
-                            {column.posts.map(post => <PostCard key={post.id} post={post} />)}
+                        {splitFeedColumns(posts).map((column, index) => <div className="home-post-column" key={index}>
+                            {column.items.map(item => <FeedCard key={item.key} item={item} />)}
                         </div>)}
                     </section>
-                    : <p className="home-feed-state">{activeFeed === 'following' ? 'Todavía no hay publicaciones de las personas que sigues.' : 'Todavía no hay publicaciones.'}</p>}
+                    : <p className="home-feed-state">{activeFeed === 'following' ? (followMode === 'friends' ? 'Todavía no hay publicaciones de tus amigos.' : 'Todavía no hay publicaciones de las personas que sigues.') : 'Todavía no hay publicaciones.'}</p>}
       </div>
       <aside className="home-daily-summary" aria-label="Resumen de hoy">
         {isGuest && <section className="home-guest-create-actions is-desktop" aria-label="Crear una lista">

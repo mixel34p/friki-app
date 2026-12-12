@@ -7,6 +7,7 @@ import CatalogPicker from '../components/CatalogPicker'
 import SEO from '../components/SEO'
 import MangaAvailability from '../components/MangaAvailability'
 import { workHref } from '../lib/workTypes'
+import { countCategories, labelsFromRawGenres, sourceGenreFor, workInCategory } from '../lib/workCategories'
 import './DiscoverWorks.css'
 import './DiscoverCatalog.css'
 
@@ -20,7 +21,7 @@ function catalogCover(work, mediaType) {
   if (!work.image) return null
   return mediaType === 'games'
     ? work.image.replace(/\/t_[^/]+\//, '/t_cover_big/')
-    : work.image.replace('/cover/medium/', '/cover/large/')
+    : work.image.replace(/\/cover\/medium\/(bx\d)/, '/cover/large/$1') // las portadas antiguas de AniList solo existen en «medium»
 }
 
 function SkeletonGrid() {
@@ -81,7 +82,7 @@ export default function DiscoverWorks() {
   useEffect(() => {
     let active = true
     const controller = new AbortController()
-    const request = mediaType === 'manga' ? getDiscoverManga({ page: mangaPage, genre: mangaGenre, order: mangaOrder, signal: controller.signal }) : getDiscoverWorks(mediaType)
+    const request = mediaType === 'manga' ? getDiscoverManga({ page: mangaPage, genre: mangaGenre === 'all' ? 'all' : sourceGenreFor('manga', mangaGenre) || mangaGenre, order: mangaOrder, signal: controller.signal }) : getDiscoverWorks(mediaType)
     request.then(result => {
       if (!active) return
       const rows = mediaType === 'manga' ? result.items : result
@@ -93,8 +94,11 @@ export default function DiscoverWorks() {
     return () => { active = false; controller.abort() }
   }, [mediaType, version, mangaPage, mangaGenre, mangaOrder, catalogKey])
 
-  const genres = useMemo(() => [...new Set(mediaType === 'manga' ? catalog.genres || [] : works.flatMap(work => work.genres))].sort((a, b) => a.localeCompare(b, 'es')), [works, mediaType, catalog.genres])
-  const filtered = useMemo(() => mediaType === 'manga' ? works : works.filter(work => selectedGenre === 'all' || work.genres.includes(selectedGenre)).sort((a, b) => compareDiscoverWorks(a, b, order)), [works, selectedGenre, order, mediaType])
+  // Categorías de GeekSphere (en español): las de las obras del catálogo, más numerosas primero.
+  const genres = useMemo(() => mediaType === 'manga'
+    ? labelsFromRawGenres('manga', catalog.genres || [])
+    : countCategories(mediaType, works, work => work.genres).map(category => category.label), [works, mediaType, catalog.genres])
+  const filtered = useMemo(() => mediaType === 'manga' ? works : works.filter(work => selectedGenre === 'all' || workInCategory(mediaType, work.genres, selectedGenre)).sort((a, b) => compareDiscoverWorks(a, b, order)), [works, selectedGenre, order, mediaType])
   const total = mediaType === 'manga' ? catalog.total || 0 : filtered.length
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
@@ -139,13 +143,13 @@ export default function DiscoverWorks() {
         <div className="discover-type-switch" role="group" aria-label="Tipo de obra">{TYPES.map(type => <button key={type} type="button" className={category === type ? 'active' : ''} aria-pressed={category === type} onClick={() => switchType(type)}>{{ anime: 'Anime', games: 'Juegos', manga: 'Manga' }[type]}</button>)}</div>
       </header>
       <section className="discover-works-controls" aria-label="Filtros y orden del catálogo">
-        <div className="discover-genre-control"><CatalogPicker pill value={selectedGenre} onChange={selectGenre} label="Género" options={[{ value: 'all', label: 'Todos los géneros' }, ...(selectedGenre !== 'all' && !genres.includes(selectedGenre) ? [{ value: selectedGenre, label: selectedGenre }] : []), ...genres.map(genre => ({ value: genre, label: genre }))]} />{selectedGenre !== 'all' && <button type="button" className="discover-clear-genre" onClick={() => selectGenre('all')} aria-label="Quitar filtro de género"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7" /></svg></button>}</div>
+        <div className="discover-genre-control"><CatalogPicker pill value={selectedGenre} onChange={selectGenre} label="Categoría" options={[{ value: 'all', label: 'Todas las categorías' }, ...(selectedGenre !== 'all' && !genres.includes(selectedGenre) ? [{ value: selectedGenre, label: selectedGenre }] : []), ...genres.map(genre => ({ value: genre, label: genre }))]} />{selectedGenre !== 'all' && <button type="button" className="discover-clear-genre" onClick={() => selectGenre('all')} aria-label="Quitar filtro de categoría"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7" /></svg></button>}</div>
         <CatalogPicker options={SORT_OPTIONS} label="Ordenar resultados" value={order} onChange={value => updateParams({ order: value === 'popular' ? '' : value })} />
       </section>
       {mediaType === 'manga' && <MangaAvailability />}
       <section className="discover-catalog-results" aria-busy={loading}>
         <div className="discover-grid-toolbar"><h2>{title}</h2><p role="status">{loading ? 'Cargando obras…' : error ? 'Catálogo no disponible' : total.toLocaleString('es-ES') + (total === 1 ? ' obra' : ' obras') + (selectedGenre === 'all' ? '' : ' · ' + selectedGenre)}</p></div>
-        {loading ? <SkeletonGrid /> : error ? <div className="discover-empty" role="alert"><span>!</span><h2>No pudimos cargar las obras</h2><p>{error}</p><button type="button" onClick={retry}>Reintentar</button></div> : visible.length ? <div className="discover-work-grid">{visible.map(work => <WorkCard key={mediaType + ':' + work.id} work={work} mediaType={category} />)}</div> : <div className="discover-empty"><span aria-hidden="true">⌕</span><h2>No hay obras para estos filtros</h2><p>Prueba con otro género para descubrir más obras.</p>{selectedGenre !== 'all' && <button type="button" onClick={() => selectGenre('all')}>Quitar filtro</button>}</div>}
+        {loading ? <SkeletonGrid /> : error ? <div className="discover-empty" role="alert"><span>!</span><h2>No pudimos cargar las obras</h2><p>{error}</p><button type="button" onClick={retry}>Reintentar</button></div> : visible.length ? <div className="discover-work-grid">{visible.map(work => <WorkCard key={mediaType + ':' + work.id} work={work} mediaType={category} />)}</div> : <div className="discover-empty"><span aria-hidden="true">⌕</span><h2>No hay obras para estos filtros</h2><p>Prueba con otra categoría para descubrir más obras.</p>{selectedGenre !== 'all' && <button type="button" onClick={() => selectGenre('all')}>Quitar filtro</button>}</div>}
         {!loading && !error && totalPages > 1 && <nav className="discover-pagination" aria-label="Paginación"><button type="button" onClick={() => setPage(currentPage - 1)} disabled={currentPage <= 1}>Anterior</button><span>Página {currentPage} de {totalPages}</span><button type="button" onClick={() => setPage(currentPage + 1)} disabled={currentPage >= totalPages}>Siguiente</button></nav>}
       </section>
     </div>

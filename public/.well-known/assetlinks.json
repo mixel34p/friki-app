@@ -7,7 +7,8 @@
       "namespace": "android_app",
       "package_name": "com.geeksphere.app",
       "sha256_cert_fingerprints": [
-        "FB:14:EB:84:5C:85:DC:CC:F8:BE:5E:74:A1:B8:27:0F:0B:E3:F6:45:A1:AA:61:2E:7F:E7:21:59:41:6C:12:F3"
+        "FB:14:EB:84:5C:85:DC:CC:F8:BE:5E:74:A1:B8:27:0F:0B:E3:F6:45:A1:AA:61:2E:7F:E7:21:59:41:6C:12:F3",
+        "BE:8E:82:B4:03:0A:D6:B8:91:9E:D8:C3:E2:B4:B5:34:79:F3:3F:75:EC:84:FC:C7:81:FE:B2:F5:C8:D5:89:7A"
       ]
     }
   }

@@ -325,6 +325,73 @@ function RecommendationSidebar({ userId }) {
   )
 }
 
+const RECENT_SEARCHES_KEY = 'geeksphere.recentSearches'
+function readRecentSearches() {
+  try { const value = JSON.parse(window.localStorage.getItem(RECENT_SEARCHES_KEY) || '[]'); return Array.isArray(value) ? value.filter(item => typeof item === 'string').slice(0, 8) : [] } catch { return [] }
+}
+function writeRecentSearches(items) {
+  try { window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items.slice(0, 8))) } catch { /* sin almacenamiento */ }
+}
+
+function RecentSearches({ items, onRemove }) {
+  if (!items.length) return null
+  return <nav className="search-recent" aria-label="Búsquedas recientes">
+    <svg className="search-recent-clock" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <div className="search-recent-list">
+      {items.map(term => <span className="search-recent-chip" key={term}>
+        <Link to={`/search/results?q=${encodeURIComponent(term)}&filter=all`}>{term}</Link>
+        <button type="button" onClick={() => onRemove(term)} aria-label={`Quitar «${term}» de recientes`}>×</button>
+      </span>)}
+    </div>
+  </nav>
+}
+
+const EXPLORE_COLORS = { anime: '#d59cff', manga: '#ffc46b', games: '#75a8ff' }
+
+/** Tarjeta de EXPLORAR: la portada a sangre dentro de la tarjeta de siempre, con el brillo del color de la categoría. */
+function ExploreTile({ kind, title, items = [], to, loading, tall = false }) {
+  const first = (items || [])[0]
+  // AniList no sirve /cover/original/ para todas las portadas: en anime se usa la «large», que ya es grande.
+  const cover = first ? (kind === 'anime' ? resultImage(first) : highResolutionArtwork(first, kind)) : null
+  return <Link to={to} className={`search-explore-tile ${kind}${tall ? ' tall' : ''}${loading && !cover ? ' is-loading' : ''}`} style={{ '--category-color': EXPLORE_COLORS[kind] }}>
+    <span className="explore-tile-cover" aria-hidden="true">{cover && <img src={cover} alt="" loading="lazy" decoding="async" onError={event => { const fallback = resultImage(first); if (fallback && event.currentTarget.src !== fallback) event.currentTarget.src = fallback }}/>}</span>
+    <span className="explore-tile-copy">
+      <strong>{title}</strong>
+    </span>
+  </Link>
+}
+
+function CommunityRow({ kind, title, subtitle, to, faces = [], art, loading, round = false }) {
+  return <Link to={to} className={`search-community-row ${kind}`}>
+    {art && <span className="search-community-art" aria-hidden="true"><img src={art} alt="" loading="lazy" decoding="async"/></span>}
+    <span className="search-community-faces" aria-hidden="true">
+      {(loading || !faces.length ? Array.from({ length: 3 }, (_, index) => ({ id: `empty-${index}` })) : faces.slice(0, 3)).map((item, index) => <span key={item.user_id || item.id || index} className={`search-community-face${round ? ' round' : ''}${loading ? ' loading' : ''}`} style={{ '--face-index': index }}>
+        {!loading && (item.image ? <img src={item.image} alt="" loading="lazy"/> : hasCustomAvatar(item.avatar_url) ? <img src={item.avatar_url} alt="" loading="lazy"/> : round && item.username ? <DefaultAvatar accent={item.theme_color}/> : null)}
+      </span>)}
+    </span>
+    <span className="search-community-copy"><strong>{title}</strong><small>{subtitle}</small></span>
+    <svg className="search-community-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+  </Link>
+}
+
+function CommunityPanel({ user, users = [], spaces = [], lists = [], loading, listsLoading }) {
+  const people = [...users].sort((a, b) => (user ? (b.commonWorks || 0) - (a.commonWorks || 0) : (b.registeredWorks || 0) - (a.registeredWorks || 0)))
+  const top = user && people[0]?.commonWorks > 0 ? people[0] : null
+  const listImages = []
+  lists.forEach(list => getListCollageImages(list.content).forEach(image => { if (!listImages.includes(image) && listImages.length < 4) listImages.push(image) }))
+  const spaceArt = spaces.map(space => space.banner_url).find(Boolean) || null
+  const peopleArt = people.map(person => hasCustomAvatar(person.avatar_url) ? person.avatar_url : null).find(Boolean) || null
+  return <section className="search-community" aria-labelledby="search-community-title">
+    <h2 id="search-community-title" className="search-community-title">COMUNIDAD</h2>
+    <div className="search-community-panel">
+      <CommunityRow kind="people" title="Personas" round to="/discover/users" faces={people} art={peopleArt} loading={loading}
+        subtitle={top ? `Tu mayor afinidad: ${top.display_name || top.username} · ${top.commonWorks} en común` : user ? 'Tienen mucho en común contigo' : 'Obras registradas en GeekSphere'} />
+      <CommunityRow kind="spaces" title="Espacios" to="/discover/spaces" faces={spaces} art={spaceArt} loading={loading} subtitle="Comparte tus aficiones" />
+      <CommunityRow kind="lists" title="Listas" to="/discover/lists" faces={listImages.slice(1).map(image => ({ id: image, image }))} art={listImages[0] || null} loading={listsLoading} subtitle="Descubre listas de la comunidad" />
+    </div>
+  </section>
+}
+
 export default function Search() {
   const { user } = useAuth()
   const location = useLocation()
@@ -352,6 +419,7 @@ export default function Search() {
   const [featuredLists, setFeaturedLists] = useState([])
   const [featuredListsLoading, setFeaturedListsLoading] = useState(true)
   const [isFocused, setIsFocused] = useState(false)
+  const [recentSearches, setRecentSearches] = useState(readRecentSearches)
   const [activeIndex, setActiveIndex] = useState(-1)
   const inputRef = useRef(null)
   const rootRef = useRef(null)
@@ -392,6 +460,21 @@ export default function Search() {
   }, [isPwa, isComposing, query, urlQuery, isResults, params, filter, navigate, setParams])
 
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedQuery(searchTerm.trim()), 300); return () => window.clearTimeout(timer) }, [searchTerm])
+  // Búsquedas recientes: se guarda cada búsqueda que llega a la página de resultados.
+  useEffect(() => {
+    const term = urlQuery.trim()
+    if (!isResults || term.length < 2) return
+    setRecentSearches(current => {
+      const next = [term, ...current.filter(item => item.toLowerCase() !== term.toLowerCase())].slice(0, 8)
+      writeRecentSearches(next)
+      return next
+    })
+  }, [isResults, urlQuery])
+  const removeRecentSearch = useCallback(term => setRecentSearches(current => {
+    const next = current.filter(item => item !== term)
+    writeRecentSearches(next)
+    return next
+  }), [])
   useEffect(() => { const timer = window.setTimeout(() => setDebouncedResultsDraft(resultsDraft.trim()), 300); return () => window.clearTimeout(timer) }, [resultsDraft])
 
   useEffect(() => { setResultsDraft(urlQuery) }, [urlQuery])
@@ -538,18 +621,19 @@ export default function Search() {
           <SearchInput value={query} onChange={onInputChange} onFocus={() => setIsFocused(true)} onKeyDown={onInputKeyDown} inputRef={inputRef} resultsId="search-preview" isOpen={previewOpen} activeDescendant={activeDescendant} previewEnabled={!isPwa} onCompositionChange={setIsComposing} />
           {previewOpen && <Preview query={previewQuery} data={previewData} loading={previewLoading} error={Object.keys(previewData.errors || {}).length > 0} activeIndex={activeIndex} onSelect={() => setIsFocused(false)} onViewAll={viewAll} listRef={listRef} />}
         </section>
-        <section className="search-explore" aria-labelledby="explore-title">
+        <RecentSearches items={recentSearches} onRemove={removeRecentSearch} />
+        <section className="search-explore search-explore-bento" aria-labelledby="explore-title">
           <div className="search-explore-heading"><div><h2 id="explore-title">EXPLORAR</h2></div></div>
-          <div className="search-category-grid">
-            <CategoryCard kind="anime" title="Animes" items={highlightData.anime} to="/discover/anime" />
-            <CategoryCard kind="manga" title="Manga" items={highlightData.manga} to="/discover/manga" />
-            <CategoryCard kind="games" title="Juegos" items={highlightData.games} to="/discover/games" />
+          <div className="search-bento">
+            <ExploreTile kind="anime" title="Anime" tall items={highlightData.anime} to="/discover/anime" loading={highlightsLoading} />
+            <ExploreTile kind="manga" title="Manga" items={highlightData.manga} to="/discover/manga" loading={highlightsLoading} />
+            <ExploreTile kind="games" title="Juegos" items={highlightData.games} to="/discover/games" loading={highlightsLoading} />
           </div>
         </section>
-        <div className="search-spotlight-mobile-panel">
+        <CommunityPanel user={user} users={highlightData.users} spaces={highlightData.spaces} lists={featuredLists} loading={highlightsLoading} listsLoading={featuredListsLoading} />
+        <div className="search-spotlight-desktop">
           <SpotlightRow kind="people" items={highlightData.users} loading={highlightsLoading} isLoggedIn={Boolean(user)}/>
           <SpotlightRow kind="spaces" items={highlightData.spaces} loading={highlightsLoading}/>
-          <FeaturedListsMobile lists={featuredLists} loading={featuredListsLoading}/>
         </div>
         <FeaturedLists lists={featuredLists} loading={featuredListsLoading}/>
       </div>

@@ -1,0 +1,519 @@
+/* /favorites/edit — elegir favoritas (4 huecos por categoría) y panel inferior de búsqueda. */
+.favorites-editor-page {
+    max-width: 860px;
+}
+
+/* Cabecera como las demás páginas (Guardados): volver + título */
+.favorites-editor-header {
+    display: flex;
+    min-height: 64px;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 25px;
+}
+
+.favorites-back {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    place-items: center;
+    border: 1px solid var(--border-default);
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.favorites-back:hover {
+    background: var(--bg-hover);
+}
+
+.favorites-back svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.favorites-editor-heading {
+    flex: 1;
+    min-width: 0;
+}
+
+.favorites-editor-heading h1 {
+    margin: 0;
+    font: 720 1.7rem/1.15 var(--font-display);
+    letter-spacing: -0.035em;
+}
+
+.favorites-editor-heading p {
+    margin: 0.3rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
+.favorites-done {
+    padding: 0.55rem 1.3rem;
+    border-radius: var(--radius-full);
+    background: var(--brand-primary);
+    color: #071412;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: filter 0.2s ease, transform 0.2s ease;
+}
+
+.favorites-done:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+/* Una tarjeta por categoría, como el resto de páginas de la app */
+.favorites-editor-list {
+    display: grid;
+    gap: 14px;
+}
+
+.favorites-category {
+    padding: 18px 20px 20px;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-xl);
+    background: var(--bg-secondary);
+}
+
+.favorites-category-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.favorites-category-header h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0;
+    font: 700 1.08rem/1.2 var(--font-display);
+    letter-spacing: -0.02em;
+}
+
+.favorites-category-count {
+    padding: 2px 9px;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font: 600 0.7rem var(--font-sans);
+    letter-spacing: 0;
+}
+
+.favorites-editor-slots {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    max-width: 560px;
+}
+
+.favorites-editor-slots button.library-poster {
+    width: 100%;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+/* Los huecos vacíos después del siguiente se ven más apagados */
+.favorites-editor-slots .library-add.is-idle {
+    opacity: 0.55;
+}
+
+.favorites-editor-slots .library-add.is-active,
+.favorites-slot.is-active .library-poster {
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 28%, transparent);
+    color: var(--brand-primary);
+    opacity: 1;
+}
+
+.favorites-slot {
+    position: relative;
+    min-width: 0;
+}
+
+.favorites-slot-change {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 1.6rem 0.5rem 0.55rem;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.favorites-slot .library-poster:hover .favorites-slot-change,
+.favorites-slot .library-poster:focus-visible .favorites-slot-change {
+    opacity: 1;
+}
+
+.favorites-slot-remove,
+.favorites-icon-button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    background: rgba(10, 10, 12, 0.82);
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.favorites-slot-remove {
+    position: absolute;
+    z-index: 2;
+    top: -7px;
+    right: -7px;
+    width: 26px;
+    height: 26px;
+    backdrop-filter: blur(6px);
+}
+
+.favorites-slot-remove svg,
+.favorites-icon-button svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+}
+
+.favorites-slot-remove:hover,
+.favorites-icon-button:hover {
+    border-color: var(--error);
+    background: color-mix(in srgb, var(--error) 30%, #0a0a0c);
+}
+
+/* ── Buscador bajo los huecos ─────────────────── */
+.favorites-picker {
+    position: relative;
+    margin-top: 1rem;
+    padding: 1rem 1.1rem 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xl);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-md);
+    animation: favorites-drop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
+    scroll-margin: 90px 0 24px;
+}
+
+/* Piquito que apunta al hueco que estás eligiendo (los huecos ocupan como mucho 560px en 4 columnas) */
+.favorites-picker-notch {
+    position: absolute;
+    top: -7px;
+    left: calc(min(100%, 560px) * (var(--slot-index, 0) + 0.5) / 4 - 7px);
+    width: 12px;
+    height: 12px;
+    border-top: 1px solid var(--border-strong);
+    border-left: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    transform: rotate(45deg);
+}
+
+.favorites-sheet-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.85rem;
+}
+
+.favorites-sheet-header h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.favorites-sheet-header p {
+    margin: 0.2rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.favorites-icon-button {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+}
+
+.favorites-search {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0 0.95rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    background: rgba(255, 255, 255, 0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.favorites-search:focus-within {
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
+}
+
+.favorites-search svg {
+    flex: 0 0 auto;
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.favorites-search input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.92rem;
+    outline: 0;
+}
+
+.favorites-sheet-error {
+    margin: 0.7rem 0 0;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--error) 45%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: #fecaca;
+    font-size: 0.82rem;
+}
+
+.favorites-sheet-body {
+    display: grid;
+    gap: 1.3rem;
+    max-height: 440px;
+    margin-top: 1rem;
+    padding-bottom: 1.2rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.favorites-sheet-section h4 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    margin: 0 0 0.7rem;
+    color: var(--text-secondary);
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.favorites-sheet-section h4 small {
+    color: var(--text-muted);
+    font-family: var(--font-sans, inherit);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.favorites-sheet-empty {
+    margin: 0;
+    padding: 1rem;
+    border: 1px dashed var(--border-default);
+    border-radius: var(--radius-lg);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.favorites-candidates {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 0.85rem 0.65rem;
+}
+
+.favorites-candidate {
+    display: grid;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.favorites-candidate-cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.favorites-candidate-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.favorites-candidate-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.74rem;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.favorites-candidate:not(:disabled):hover .favorites-candidate-cover,
+.favorites-candidate:focus-visible .favorites-candidate-cover {
+    border-color: var(--brand-primary);
+    transform: translateY(-3px);
+}
+
+.favorites-candidate:focus-visible {
+    outline: 0;
+}
+
+.favorites-candidate:not(:disabled):hover .favorites-candidate-title {
+    color: var(--text-primary);
+}
+
+.favorites-candidate:disabled {
+    cursor: default;
+}
+
+.favorites-candidate.is-chosen .favorites-candidate-cover {
+    border-color: var(--brand-primary);
+}
+
+.favorites-candidate.is-chosen img {
+    opacity: 0.45;
+}
+
+.favorites-candidate-check {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    display: grid;
+    width: 22px;
+    height: 22px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--brand-primary);
+    color: #071412;
+}
+
+.favorites-candidate-check svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Obras que no tienes: mini botón arriba a la derecha para que se vea que se registrarán */
+.favorites-candidate-register {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 7px 2px 4px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 99px;
+    background: rgba(10, 10, 12, 0.82);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1.4;
+    transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.favorites-candidate-register svg {
+    width: 10px;
+    height: 10px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+}
+
+.favorites-candidate:not(:disabled):hover .favorites-candidate-register,
+.favorites-candidate:focus-visible .favorites-candidate-register {
+    border-color: var(--brand-primary);
+    background: var(--brand-primary);
+    color: #071412;
+}
+
+.favorites-candidate.is-skeleton .favorites-candidate-cover {
+    border-color: transparent;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0.045) 20%, rgba(255, 255, 255, 0.11) 45%, rgba(255, 255, 255, 0.045) 70%);
+    background-size: 220% 100%;
+    box-shadow: none;
+    animation: profile-activity-shimmer 1.45s ease-in-out infinite;
+}
+
+.favorites-more {
+    display: block;
+    margin: 1rem auto 0;
+    padding: 0.5rem 1.3rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.favorites-more:hover {
+    border-color: var(--brand-primary);
+    color: var(--text-primary);
+}
+
+@keyframes favorites-drop {
+    from { transform: translateY(-8px); opacity: 0; }
+}
+
+@media (max-width: 600px) {
+    .favorites-editor-slots { gap: 0.5rem; }
+    .favorites-picker { padding: 0.85rem 0.8rem 0; }
+    .favorites-category { padding: 16px 14px 16px; }
+    .favorites-editor-header { flex-wrap: wrap; }
+    .favorites-candidates { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .favorites-picker { animation: none; }
+}

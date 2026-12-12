@@ -161,7 +161,7 @@ export default function ProfileInvitation({ manage = false }) {
                     {previous && previous.code !== result.code && <p className="invite-small-note">Ya aceptaste otra invitación. Se conservará la primera al crear tu cuenta.</p>}
                     <div className="invite-actions"><button className="btn btn-primary" onClick={join}>Unirme a GeekSphere</button><Link className="btn btn-secondary" to={`/profile/${profile.username}`}>Ver perfil</Link></div>
                 </>}
-                <Link to="/home" className="invite-card-brand">geeksphere</Link>
+                <Link to="/home" className="invite-card-brand" aria-label="Ir a GeekSphere"><img src="/icons/logo.png" alt="" /><span>GeekSphere</span></Link>
             </section>
         </div>
         <footer className="invite-footer"><Link to="/privacy">Privacidad</Link><Link to="/terms">Términos</Link></footer>

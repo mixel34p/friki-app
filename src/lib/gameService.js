@@ -200,7 +200,10 @@ async function refreshLegacyGameRows(games, signal) {
 /**
  * Format game from DB to standard structure
  */
-function formatGame(dbGame) {
+/** Fila de la tabla games ya completa (lo mismo que comprueba getGameById antes de ir a IGDB). */
+export const isCompleteGameRow = row => Boolean(row) && row.banner_url !== null && row.developers !== null
+
+export function formatGame(dbGame) {
     let relDate = dbGame.release_date
     if (relDate && /^\d+$/.test(relDate.toString()) && relDate.toString().length === 10) {
         relDate = new Date(parseInt(relDate, 10) * 1000).toISOString().split('T')[0]

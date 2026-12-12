@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import SEO from '../components/SEO'
+import AuthShell from '../components/AuthShell'
 import './Auth.css'
 
 export default function ForgotPassword() {
@@ -28,11 +29,7 @@ export default function ForgotPassword() {
     return (
         <div className="auth-page auth-register-page auth-flow-page">
             <SEO title="Recuperar contraseña" description="Recupera el acceso a tu cuenta de GeekSphere." />
-            <div className="register-composition">
-                <header className="register-hero">
-                    <Link to="/home" className="register-mark" aria-label="Volver a GeekSphere"><img src="/icons/logo.png" alt="" /></Link>
-                    <h1>Tu esfera de gustos,<br /><span>en un solo lugar.</span></h1>
-                </header>
+            <AuthShell variant="recover">
 
                 <section className="register-form-section auth-flow-section" aria-labelledby="forgot-password-title">
                     <div className="auth-form-heading register-heading">
@@ -57,7 +54,7 @@ export default function ForgotPassword() {
 
                     <div className="auth-card-footer"><Link to="/login">← Volver a iniciar sesión</Link></div>
                 </section>
-            </div>
+            </AuthShell>
         </div>
     )
 }

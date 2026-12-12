@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import SEO from '../components/SEO'
 import AuthProviderButtons from '../components/AuthProviderButtons'
+import AuthShell, { AuthBottomLink } from '../components/AuthShell'
+import AuthInput from '../components/AuthInput'
 import './Auth.css'
 
 const PASSWORD_LOGIN_PENDING_KEY = 'geeksphere.password-login-pending'
@@ -13,7 +15,6 @@ export default function Login() {
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
     const [providerLoading, setProviderLoading] = useState('')
-    const [showEmailForm, setShowEmailForm] = useState(false)
     const { signIn, signInWithProvider, rememberCurrentAccount, supabase } = useAuth()
     const navigate = useNavigate()
     const location = useLocation()
@@ -62,35 +63,23 @@ export default function Login() {
     return (
         <div className="auth-page auth-login-page">
             <SEO title="Iniciar sesión" description="Entra en GeekSphere para acceder a tu biblioteca y conectar con otros fans." />
-            <div className="register-composition">
-                <header className="register-hero">
-                    <Link to="/home" className="register-mark" aria-label="Volver a GeekSphere"><img src="/icons/logo.png" alt="" /></Link>
-                    <h1>Tu esfera de gustos,<br /><span>en un solo lugar.</span></h1>
+            <AuthShell variant="login">
+                <header className="auth-heading">
+                    <h2 id="login-title">{addAccount ? 'Añade otra cuenta' : 'Hola de nuevo'}</h2>
+                    <p>Entra para seguir donde lo dejaste.</p>
                 </header>
-                <section className="register-form-section login-form-section" aria-labelledby={showEmailForm ? 'login-title' : undefined} aria-label={!showEmailForm ? 'Opciones de acceso' : undefined}>
-                    {showEmailForm && <button type="button" className="auth-back-to-options" onClick={() => { setError(''); setShowEmailForm(false) }}>← Otras opciones</button>}
-                    {showEmailForm && <div className="auth-form-heading register-heading"><h2 id="login-title">Inicia sesión con correo</h2></div>}
-                    {error && <div className="auth-error" role="alert">{error}</div>}
-                    {!showEmailForm ? <>
-                        <AuthProviderButtons onProvider={handleProvider} loadingProvider={providerLoading} />
-                        <div className="auth-divider"><span>o</span></div>
-                        <button type="button" className="auth-email-toggle" onClick={() => { setError(''); setShowEmailForm(true) }}>Usar correo en su lugar</button>
-                    </> : <>
-                        <form onSubmit={handleSubmit} className="auth-form">
-                            <div className="input-group">
-                                <label className="input-label" htmlFor="login-email">Correo electrónico</label>
-                                <input id="login-email" type="email" className="input auth-input" placeholder="tu@correo.com" value={email} onChange={event => setEmail(event.target.value)} autoComplete="email" required />
-                            </div>
-                            <div className="input-group">
-                                <div className="auth-label-row"><label className="input-label" htmlFor="login-password">Contraseña</label><Link to="/forgot-password">¿La olvidaste?</Link></div>
-                                <input id="login-password" type="password" className="input auth-input" placeholder="Tu contraseña" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
-                            </div>
-                            <button type="submit" className="auth-submit" disabled={loading}>{loading ? 'Entrando…' : 'Iniciar sesión'}</button>
-                        </form>
-                    </>}
-                    <div className="auth-card-footer"><span>¿Aún no tienes cuenta?</span><Link to={`/register${addAccount ? '?addAccount=1' : ''}`}>{addAccount ? 'Crear una cuenta nueva' : 'Únete a GeekSphere'}</Link></div>
-                </section>
-            </div>
+                {error && <div className="auth-error" role="alert">{error}</div>}
+                <form onSubmit={handleSubmit} className="auth-form" aria-labelledby="login-title">
+                    <AuthInput id="login-email" label="Correo electrónico" type="email" placeholder="tu@correo.com" value={email} onChange={setEmail} autoComplete="email" required />
+                    <AuthInput id="login-password" label="Contraseña" type="password" placeholder="Tu contraseña" value={password} onChange={setPassword} autoComplete="current-password" required
+                        aside={<Link to="/forgot-password" className="auth-field-link">¿La has olvidado?</Link>} />
+                    <button type="submit" className="auth-submit" disabled={loading}>{loading ? 'Entrando…' : 'Iniciar sesión'}</button>
+                </form>
+                <div className="auth-divider"><span>o continúa con</span></div>
+                <AuthProviderButtons onProvider={handleProvider} loadingProvider={providerLoading} />
+                <div className="auth-card-footer"><span>¿No tienes cuenta?</span><Link to={`/register${addAccount ? '?addAccount=1' : ''}`}>{addAccount ? 'Crear una cuenta nueva' : 'Créala aquí'}</Link></div>
+                <AuthBottomLink addAccount={addAccount} />
+            </AuthShell>
         </div>
     )
 }

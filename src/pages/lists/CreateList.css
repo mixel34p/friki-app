@@ -713,6 +713,7 @@
 .cl-grid-drop-wrapper .cl-tier-drop.is-over { background: rgba(255,255,255,0.08); }
 .cl-grid-drop-wrapper .cl-item { width: 100%; height: 100%; aspect-ratio: unset; border-radius: 0; background: transparent; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .cl-grid-drop-wrapper .cl-item img { width: 100%; height: 100%; object-fit: contain; aspect-ratio: unset; border-radius: 0; }
+.cl-grid-drop-wrapper .cl-item.is-character img { object-fit: cover; object-position: center top; }
 .cl-grid-drop-wrapper .cl-item-fallback { width: 100%; height: 100%; aspect-ratio: unset; border-radius: 0; }
 
 .cl-grid-label {
@@ -1652,3 +1653,14 @@
 .cl-grid-drop-wrapper:hover {
     background: rgba(255, 255, 255, 0.05);
 }
+
+/* ── Secciones del buscador (listas libres) ── */
+.cl-sections { padding: 2px 16px 16px; }
+.cl-sections-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cl-section { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 84px; padding: 14px 10px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; background: rgba(255, 255, 255, 0.03); color: var(--text-secondary); font: 600 .8rem var(--font-sans); cursor: pointer; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.cl-section:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.12); color: #fff; }
+.cl-section:active { background: rgba(255, 255, 255, 0.1); }
+.cl-section svg { width: 20px; height: 20px; fill: none; stroke: var(--section-color); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.cl-section-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; margin: 2px 16px 8px; padding: 5px 10px 5px 7px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); font: 600 .74rem var(--font-sans); cursor: pointer; transition: background .15s ease, color .15s ease; }
+.cl-section-back:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.cl-section-back svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

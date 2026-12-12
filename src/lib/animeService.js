@@ -320,7 +320,10 @@ function anilistToStandard(media) {
 /**
  * Format DB object to standard
  */
-function formatAnime(dbAnime) {
+/** Fila de la tabla anime ya completa (lo mismo que comprueba getAnimeById antes de ir a AniList). */
+export const isCompleteAnimeRow = row => Boolean(row) && row.banner_url !== null && row.studios !== null
+
+export function formatAnime(dbAnime) {
     return {
         id: dbAnime.id,
         name: dbAnime.title,

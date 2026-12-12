@@ -1,0 +1,751 @@
+/* Biblioteca del perfil: favoritas, estanterías por categoría y diario a la derecha. */
+.profile-library {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    gap: 1.25rem;
+    align-items: start;
+    width: 100%;
+}
+
+/* Panel de fondo (biblioteca y calendario) con la superficie del perfil */
+.library-board {
+    position: relative;
+    overflow: hidden;
+    padding: 1.15rem 1.25rem 1.05rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-xl);
+    background:
+        radial-gradient(ellipse 70% 180px at 0% 0%, color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 10%, transparent), transparent 70%),
+        color-mix(in srgb, var(--profile-accent-surface, var(--bg-card)) 45%, var(--bg-card));
+    box-shadow: var(--shadow-md);
+}
+
+.profile-library-column,
+.profile-library-diary {
+    min-width: 0;
+}
+
+.profile-library-column > .activity-col-header,
+.profile-library-diary > .activity-col-header {
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.profile-library-main {
+    display: grid;
+    /* Una sola columna que no crezca con el contenido (si no, las favoritas desbordan en móvil). */
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.35rem;
+    min-width: 0;
+}
+
+/* Cabecera: como las de la app, pero más compacta */
+.library-shelf-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.library-shelf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    letter-spacing: 1px;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.library-shelf-icon {
+    width: 14px;
+    height: 14px;
+    fill: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.library-shelf-count {
+    padding: 0.05rem 0.45rem;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    color: var(--text-secondary);
+    font-family: var(--font-sans, inherit);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.library-shelf-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.library-shelf-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-full);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.library-shelf-edit svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.library-shelf-edit:hover,
+.library-shelf-edit:focus-visible {
+    border-color: var(--profile-accent-visible, var(--brand-primary));
+    background: color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 10%, transparent);
+    color: var(--text-primary);
+}
+
+.library-shelf-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.2s ease;
+}
+
+.library-shelf-link svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.2s ease;
+}
+
+.library-shelf-link:hover,
+.library-shelf-link:focus-visible {
+    color: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.library-shelf-link:hover svg {
+    transform: translateX(2px);
+}
+
+.library-shelf {
+    position: relative;
+}
+
+.library-shelf-grid,
+.library-favorites-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 0.55rem;
+}
+
+.library-shelf-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.library-favorites-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+/* Balda: una línea de luz con el color del perfil que se difumina en los extremos */
+.library-ledge {
+    position: relative;
+    display: block;
+    height: 1px;
+    margin-top: 0.7rem;
+    background: linear-gradient(90deg,
+        transparent,
+        color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 55%, transparent) 20%,
+        color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 55%, transparent) 80%,
+        transparent);
+}
+
+.library-ledge::after {
+    position: absolute;
+    top: -6px;
+    right: 15%;
+    left: 15%;
+    height: 6px;
+    background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 22%, transparent), transparent 70%);
+    content: '';
+}
+
+.library-shelf:last-child .library-ledge {
+    display: none;
+}
+
+.library-shelf-empty {
+    display: grid;
+    min-height: 70px;
+    place-items: center;
+    border: 1px dashed var(--border-default);
+    border-radius: var(--radius-lg);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+/* Portada con la nota abajo a la izquierda */
+.library-poster {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.library-poster.is-large {
+    border-radius: var(--radius-md);
+}
+
+.library-poster img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.library-poster:hover,
+.library-poster:focus-visible {
+    border-color: var(--profile-accent-visible, var(--brand-primary));
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6);
+    outline: 0;
+    transform: translateY(-3px);
+}
+
+/* Hueco para añadir (solo en tu perfil y con la categoría vacía) */
+.library-poster.library-add {
+    display: grid;
+    place-items: center;
+    border: 1.5px dashed rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.02);
+    box-shadow: none;
+    color: var(--text-muted);
+}
+
+.library-poster.library-add svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.library-poster.library-add:hover,
+.library-poster.library-add:focus-visible {
+    border-color: var(--profile-accent-visible, var(--brand-primary));
+    background: color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 8%, transparent);
+    box-shadow: none;
+    color: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.library-poster-fallback {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.library-poster-rating {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px 2px 5px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+    background: rgba(8, 8, 8, 0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.library-poster.is-large .library-poster-rating {
+    bottom: 8px;
+    left: 8px;
+    padding: 3px 9px 3px 7px;
+    font-size: 0.8rem;
+}
+
+.library-poster-rating svg {
+    width: 11px;
+    height: 11px;
+    fill: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.library-poster.is-large .library-poster-rating svg {
+    width: 13px;
+    height: 13px;
+}
+
+.library-poster.is-skeleton {
+    border-color: transparent;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0.045) 20%, rgba(255, 255, 255, 0.11) 45%, rgba(255, 255, 255, 0.045) 70%);
+    background-size: 220% 100%;
+    box-shadow: none;
+    animation: profile-activity-shimmer 1.45s ease-in-out infinite;
+}
+
+/* Página de una categoría */
+.user-library-page {
+    max-width: 1100px;
+}
+
+.user-library-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.user-library-total {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+.user-library-sort {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 3px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.user-library-sort button {
+    padding: 0.4rem 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.user-library-sort button:hover {
+    color: var(--text-primary);
+}
+
+.user-library-sort button.active {
+    background: var(--profile-accent-visible, var(--brand-primary));
+    color: var(--profile-accent-text, #071412);
+}
+
+.user-library-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 1rem 0.85rem;
+}
+
+.user-library-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 2rem;
+}
+
+.user-library-more button {
+    padding: 0.6rem 1.4rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-secondary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.user-library-more button:hover {
+    border-color: var(--profile-accent-visible, var(--brand-primary));
+    color: var(--text-primary);
+}
+
+/* Diario en modo calendario */
+.diary-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.diary-calendar-weekday {
+    padding-bottom: 0.3rem;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* Celdas cuadradas: vacías con el número centrado; con obra, la portada entera con borde blanco */
+.diary-calendar-cell {
+    position: relative;
+    display: grid;
+    aspect-ratio: 1;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+    text-decoration: none;
+}
+
+.diary-calendar-cell.is-empty {
+    background: transparent;
+}
+
+.diary-calendar-day {
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.diary-calendar-cell.has-entry {
+    box-shadow: inset 0 0 0 2px #fff;
+}
+
+.diary-calendar-cell img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+}
+
+.diary-calendar-cell.has-entry::after {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px #fff;
+    content: '';
+}
+
+.diary-calendar-cell.has-entry:hover img {
+    transform: scale(1.08);
+}
+
+.diary-calendar-cell.has-entry .diary-calendar-day {
+    position: absolute;
+    z-index: 1;
+    top: 4px;
+    left: 5px;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.diary-calendar-more {
+    position: absolute;
+    z-index: 1;
+    right: 4px;
+    bottom: 4px;
+    display: grid;
+    min-width: 17px;
+    height: 17px;
+    place-items: center;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(20, 20, 24, 0.85);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.diary-calendar-cell.is-today:not(.has-entry) {
+    box-shadow: inset 0 0 0 1.5px var(--profile-accent-visible, var(--brand-primary));
+    color: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.diary-calendar-cell.is-loading {
+    opacity: 0.45;
+}
+
+/* Pestaña Reseñas en PC: columna derecha con «En números» y lista de deseos */
+.profile-reviews-side {
+    display: grid;
+    gap: 2.2rem;
+    min-width: 0;
+}
+
+.profile-reviews-side .profile-wishlist-section {
+    margin-top: 0;
+}
+
+.profile-numbers-card {
+    display: grid;
+    gap: 1.1rem;
+}
+
+/* Nota media: número grande + estrellas rellenas hasta la media */
+.profile-rating-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.profile-rating-average {
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 2.6rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+}
+
+.profile-rating-meta {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.profile-rating-stars {
+    position: relative;
+    display: inline-flex;
+    width: max-content;
+}
+
+.profile-rating-stars-base,
+.profile-rating-stars-fill {
+    display: inline-flex;
+    gap: 3px;
+}
+
+.profile-rating-stars-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.profile-rating-stars svg {
+    flex: 0 0 auto;
+    width: 17px;
+    height: 17px;
+    fill: rgba(255, 255, 255, 0.12);
+}
+
+.profile-rating-stars-fill svg {
+    fill: var(--profile-accent-visible, var(--brand-primary));
+}
+
+.profile-rating-caption {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.profile-rating-bars {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    align-items: end;
+    gap: 4px;
+    height: 74px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.profile-rating-bar {
+    min-height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: color-mix(in srgb, var(--profile-accent-visible, var(--brand-primary)) 40%, transparent);
+    transition: background 0.2s ease;
+}
+
+.profile-rating-bar:hover,
+.profile-rating-bar.is-top {
+    background: var(--profile-accent-visible, var(--brand-primary));
+}
+
+/* Bajo cada barra, las portadas (en cuadradito) de las 3 últimas obras con esa nota */
+.profile-rating-covers {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    align-items: start;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.profile-rating-cover-col {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.profile-rating-cover {
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.profile-rating-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.profile-rating-cover:hover,
+.profile-rating-cover:focus-visible {
+    position: relative;
+    z-index: 1;
+    border-color: var(--profile-accent-visible, var(--brand-primary));
+    outline: 0;
+    transform: scale(1.35);
+}
+
+.profile-rating-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.profile-numbers-split {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.profile-numbers-bar {
+    display: flex;
+    gap: 2px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 3px;
+}
+
+.profile-numbers-bar span {
+    min-width: 4px;
+}
+
+.profile-numbers-split ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.profile-numbers-split a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    text-decoration: none;
+}
+
+.profile-numbers-split a:hover {
+    color: var(--text-primary);
+}
+
+.profile-numbers-split i {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.profile-numbers-split b {
+    color: var(--text-secondary);
+    font-weight: 700;
+}
+
+@media (max-width: 1240px) {
+    .profile-library { grid-template-columns: minmax(0, 1fr) minmax(280px, 330px); }
+}
+
+@media (max-width: 1100px) {
+    .library-shelf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .library-shelf-grid > :nth-child(n + 6) { display: none; }
+}
+
+@media (max-width: 900px) {
+    .profile-library { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+    .library-favorites-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+    .library-board { padding: 0.95rem 0.85rem 0.85rem; }
+    .library-shelf-grid { display: flex; overflow-x: auto; margin: 0 -0.85rem; padding: 0 0.85rem; scrollbar-width: none; }
+    .library-shelf-grid::-webkit-scrollbar { display: none; }
+    .library-shelf-grid > * { flex: 0 0 88px; }
+    /* Favoritas en una fila deslizable, como en la app. */
+    .library-favorites-grid { display: flex; overflow-x: auto; gap: 0.6rem; margin: 0 -0.85rem; padding: 0 0.85rem 2px; scrollbar-width: none; }
+    .library-favorites-grid::-webkit-scrollbar { display: none; }
+    .library-favorites-grid > * { flex: 0 0 108px; }
+    .library-shelf-grid > :nth-child(n + 6) { display: block; }
+    .user-library-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem 0.6rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .library-poster, .library-poster.is-skeleton { animation: none; transition: none; }
+}
+
+/* Acciones de la página de una categoría: ordenar + «Registrar obras» (solo en tu biblioteca) */
+.user-library-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-left: auto;
+}
+
+.user-library-add {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 50%;
+    background: var(--profile-accent-visible, var(--brand-primary));
+    color: var(--profile-accent-text, #071412);
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.user-library-add:hover { filter: brightness(1.08); transform: scale(1.05); }
+.user-library-add:active { transform: scale(0.95); }

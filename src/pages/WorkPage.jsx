@@ -1,18 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { format } from 'date-fns'
 import { useAuth } from '../context/AuthContext'
 import { getWorkById, getSimilarWorks, getWorkStats } from '../lib/workPageService'
-import { getWorkLog, logWork } from '../lib/libraryService'
+import { getWorkLog } from '../lib/libraryService'
+import { ensureRegistered } from '../lib/logCatalogService'
+import WorkLogDialog from '../components/WorkLogDialog'
 import { getSpacesByWork } from '../lib/spaceService'
 import { plainTextSynopsis } from '../lib/plainTextSynopsis'
-import { isStandalonePwa, navigatePwaRoute, navigateWorkBack, signalPwaRouteReady } from '../lib/pwaRouteTransition'
+import { isStandalonePwa, navigateWorkBack, signalPwaRouteReady } from '../lib/pwaRouteTransition'
 import useSystemBarColor from '../hooks/useSystemBarColor'
 import { useToast } from '../components/Toast'
 import WorkRatings, { WorkMembers, WorkStars } from '../components/WorkRatings'
 import WorkCommunity from '../components/WorkCommunity'
 import SEO from '../components/SEO'
 import { workHref, workType } from '../lib/workTypes'
+import { workCategoryLabels } from '../lib/workCategories'
+import { gamePlatforms, PLATFORM_ICONS } from '../lib/platformIcons'
 import './WorkPage.css'
 
 const focusedReviewEntries = new Set()
@@ -71,6 +74,7 @@ function WorkDetails({ mediaType, workId }) {
   const [spaces, setSpaces] = useState(null)
   const [expandedSynopsis, setExpandedSynopsis] = useState(false)
   const [registering, setRegistering] = useState(false)
+  const [logDialog, setLogDialog] = useState(null) // { justRegistered }
   const [savingWishlist, setSavingWishlist] = useState(false)
   const savingRef = useRef(false)
   const ownerRef = useRef(userId)
@@ -153,11 +157,12 @@ function WorkDetails({ mediaType, workId }) {
     setRegistering(true)
     const owner = userId
     try {
-      const saved = await logWork(owner, workId, mediaType, { rating: null, review_text: null, contains_spoiler: false, finished_date: format(new Date(), 'yyyy-MM-dd') })
+      // Se registra al momento y se abre el menú para poner nota, fecha o reseña (opcional).
+      const saved = await ensureRegistered(owner, mediaType, workId)
       if (mountedRef.current && ownerRef.current === owner) {
         setLogResult({ userId: owner, version: logVersion, status: 'ready', data: saved })
         setStatsVersion(version => version + 1)
-        toast({ title: 'Obra registrada', type: 'success' })
+        setLogDialog({ justRegistered: true })
       }
     } catch {
       if (mountedRef.current && ownerRef.current === owner) toast({ title: 'No se pudo registrar la obra', message: 'Inténtalo de nuevo.', type: 'error' })
@@ -169,7 +174,13 @@ function WorkDetails({ mediaType, workId }) {
 
   const editLog = () => {
     if (!ensureProfile()) return
-    navigatePwaRoute(navigate, '/share', { state: { reviewWork: { id: workId, type: mediaType, title: work.name || work.title, image: coverImage(work.cover_url || work.image_url) } } })
+    setLogDialog({ justRegistered: false })
+  }
+
+  const handleLogChange = saved => {
+    setLogResult({ userId, version: logVersion, status: 'ready', data: saved })
+    setStatsVersion(version => version + 1)
+    if (!saved) toast({ title: 'Obra quitada de tu biblioteca', type: 'success' })
   }
 
   const wishlist = profile?.wishlist || []
@@ -190,8 +201,9 @@ function WorkDetails({ mediaType, workId }) {
   const year = work ? releaseYear(work) : null
   const creators = work ? mediaType === 'manga' ? (work.authors || []).map(author => author.name + (author.role ? ` (${author.role})` : '')) : mediaType === 'anime' ? names(work.studios) : names(work.developers?.length ? work.developers : work.involved_companies?.filter(company => company.developer).map(company => company.company)) : []
   const synopsis = plainTextSynopsis(work?.summary || work?.synopsis) || 'No hay sinopsis disponible para esta obra.'
-  const genres = names(work?.genres)
-  const platforms = names(work?.platforms)
+  // Categorías de GeekSphere (en español) y plataformas agrupadas con su icono.
+  const categories = work ? workCategoryLabels(mediaType, work.genres) : []
+  const platformList = mediaType === 'game' ? gamePlatforms(work?.platforms) : []
   const unrated = stats?.status === 'ready' && Number(stats.data.ratingsCount) === 0
   const longSynopsis = synopsis.length > 420 || synopsis.split('\n').length > 5
 
@@ -215,7 +227,7 @@ function WorkDetails({ mediaType, workId }) {
         <div className="work-body">
           <section className="work-synopsis-section"><h2 className="work-section-heading">Sinopsis</h2><p id="work-synopsis" className={`work-synopsis${longSynopsis && !expandedSynopsis ? ' is-collapsed' : ''}`}>{synopsis}</p>{longSynopsis && <button className="work-text-button" type="button" aria-expanded={expandedSynopsis} aria-controls="work-synopsis" onClick={() => setExpandedSynopsis(value => !value)}>{expandedSynopsis ? 'Leer menos' : 'Leer más'}</button>}{mediaType === 'manga' && <p className="work-data-source">Datos de <a href={work.source_url} target="_blank" rel="noreferrer">MyAnimeList</a>{work.stale && ' · Datos guardados; el proveedor no está disponible.'}</p>}{mediaType === 'game' && <p className="work-data-source">Datos de <a href="https://www.igdb.com" target="_blank" rel="noreferrer">IGDB</a></p>}</section>
           <aside className="work-secondary">
-            <section className="work-details-section"><h2 className="work-section-heading">Detalles</h2><dl className="work-details"><div><dt>Tipo</dt><dd>{workType(mediaType).label}</dd></div>{year && <div><dt>{mediaType === 'manga' ? 'Publicación' : 'Estreno'}</dt><dd>{year}</dd></div>}{creators.length > 0 && <div><dt>{workType(mediaType).creatorLabel}</dt><dd>{creators.join(', ')}</dd></div>}{genres.length > 0 && <div><dt>Géneros</dt><dd>{genres.join(' · ')}</dd></div>}{platforms.length > 0 && <div><dt>Plataformas</dt><dd>{platforms.join(' · ')}</dd></div>}{mediaType === 'anime' && work.status && <div><dt>Estado</dt><dd>{work.status}</dd></div>}{mediaType === 'anime' && work.episodes != null && <div><dt>Episodios</dt><dd>{work.episodes}</dd></div>}{mediaType === 'manga' && <><div><dt>Formato</dt><dd>{{ manga: 'Manga', one_shot: 'One-shot', manhwa: 'Manhwa', manhua: 'Manhua' }[work.format] || 'Desconocido'}</dd></div><div><dt>Estado de publicación</dt><dd>{{ currently_publishing: 'En publicación', finished: 'Finalizado', not_yet_published: 'Sin publicar', on_hiatus: 'En pausa', discontinued: 'Interrumpido' }[work.publication_status] || work.publication_status || 'Desconocido'}</dd></div><div><dt>Capítulos</dt><dd>{work.chapters ?? 'Desconocido'}</dd></div><div><dt>Volúmenes</dt><dd>{work.volumes ?? 'Desconocido'}</dd></div>{work.external_score != null && <div><dt>Puntuación de MyAnimeList</dt><dd>{work.external_score} / {work.external_score_scale}</dd></div>}</>}</dl></section>
+            <section className="work-details-section"><h2 className="work-section-heading">Detalles</h2><dl className="work-details">{mediaType !== 'game' && creators.length > 0 && <div><dt>{workType(mediaType).creatorLabel}</dt><dd>{creators.join(', ')}</dd></div>}{categories.length > 0 && <div><dt>Categorías</dt><dd className="work-detail-chips">{categories.map(label => <span key={label} className="work-detail-chip">{label}</span>)}</dd></div>}{platformList.length > 0 && <div><dt>Plataformas</dt><dd className="work-detail-chips">{platformList.map(platform => { const icon = PLATFORM_ICONS[platform.family] || PLATFORM_ICONS.gamepad; return <span key={platform.label} className="work-detail-chip"><svg viewBox={icon.viewBox} aria-hidden="true"><path d={icon.d} fillRule="evenodd" /></svg>{platform.label}</span> })}</dd></div>}{mediaType === 'anime' && work.episodes != null && <div><dt>Episodios</dt><dd>{work.episodes}</dd></div>}{mediaType === 'manga' && work.volumes != null && <div><dt>Volúmenes</dt><dd>{work.volumes}</dd></div>}</dl></section>
             {!isPwa && (!similarWorks || similarWorks.length > 0) && <section className="work-similar-section"><h2 className="work-section-heading">Obras similares</h2><div className="work-similar-grid">{similarWorks ? similarWorks.slice(0, 6).map(similar => <Link key={`${similar.media_type || mediaType}:${similar.id}`} to={workHref(similar.media_type || mediaType, similar.id)} title={similar.name || similar.title}><WorkImage src={coverImage(similar.cover_url || similar.image_url)} title={similar.name || similar.title} /><span>{similar.name || similar.title}</span></Link>) : [0, 1, 2].map(index => <span key={index} className="work-skeleton work-similar-skeleton" />)}</div></section>}
             {!isPwa && spaces?.length > 0 && <section className="work-spaces-section"><h2 className="work-section-heading">Espacios relacionados</h2><div className="work-spaces">{spaces.map(space => <Link key={space.id} to={`/spaces/${space.id}`}><span className="work-space-image">{space.avatar_url || space.banner_url ? <img src={space.avatar_url || space.banner_url} alt="" loading="lazy" /> : space.name?.slice(0, 1)}</span><span><strong>{space.name}</strong><small>{space.member_count ?? 0} {space.member_count === 1 ? 'miembro' : 'miembros'}</small></span><WorkIcon name="arrow" /></Link>)}</div></section>}
           </aside>
@@ -223,6 +235,9 @@ function WorkDetails({ mediaType, workId }) {
         </div>
       </>}
     </div>
+    {logDialog && work && <WorkLogDialog
+      work={{ id: workId, type: mediaType, title: work.name || work.title, image: coverImage(work.cover_url || work.image_url), year: String(work.release_date || work.start_date || work.published_from || '').slice(0, 4) }}
+      entry={log} justRegistered={logDialog.justRegistered} onClose={() => setLogDialog(null)} onChange={handleLogChange} />}
   </div>
 }
 

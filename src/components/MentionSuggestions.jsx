@@ -3,7 +3,7 @@ import DefaultAvatar from './DefaultAvatar'
 import { hasCustomAvatar } from '../lib/avatar'
 import './Mentions.css'
 
-export default function MentionSuggestions({ autocomplete }) {
+export default function MentionSuggestions({ autocomplete, above = false }) {
   const { open, listId, users, selectedIndex, loading, error, selectUser, inputRef, mentionStart, value } = autocomplete
   const listRef = useRef(null)
   const [position, setPosition] = useState(null)
@@ -32,6 +32,13 @@ export default function MentionSuggestions({ autocomplete }) {
       const top = rect.top - parent.top + anchor.top - mirrorRect.top - input.scrollTop + lineHeight + 5
       const left = Math.max(0, Math.min(rect.left - parent.left + anchor.left - mirrorRect.left - input.scrollLeft, parent.width - width))
       const viewportBottom = window.visualViewport ? window.visualViewport.offsetTop + window.visualViewport.height : window.innerHeight
+      if (above) {
+        // Campos pegados abajo (comentarios): la lista se abre hacia arriba, encima del campo.
+        const bottom = parent.bottom - rect.top + 6
+        const maxAbove = Math.max(52, Math.min(224, rect.top - 12))
+        setPosition(previous => previous?.bottom === bottom && previous?.left === left && previous?.width === width && previous?.['--mention-max-height'] === `${maxAbove}px` ? previous : { bottom, left, width, top: 'auto', '--mention-max-height': `${maxAbove}px` })
+        return
+      }
       const maxHeight = Math.max(52, Math.min(224, viewportBottom - parent.top - top - 12))
       setPosition(previous => previous?.top === top && previous?.left === left && previous?.width === width && previous?.['--mention-max-height'] === `${maxHeight}px` ? previous : { top, left, width, '--mention-max-height': `${maxHeight}px` })
     }
@@ -49,7 +56,7 @@ export default function MentionSuggestions({ autocomplete }) {
       window.visualViewport?.removeEventListener('resize', update)
       mirror.remove()
     }
-  }, [open, inputRef, mentionStart, value])
+  }, [open, inputRef, mentionStart, value, above])
   useEffect(() => {
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [selectedIndex])

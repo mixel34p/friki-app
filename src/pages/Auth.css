@@ -98,3 +98,88 @@
     .register-hero h1 { margin-top: 14px; font-size: clamp(2.1rem,9vw,3rem); }
     .register-form-section { width: min(100%, 620px); }
 }
+
+/* ══════════════════════════════════════════
+   Rediseño: formulario junto al muro de portadas (AuthShell)
+   ══════════════════════════════════════════ */
+.auth-shell .register-hero { display: none; }
+.auth-shell .register-form-section { width: 100%; }
+.auth-heading { margin: 0 0 28px; animation: auth-heading-in 0.35s ease; }
+.auth-heading h2,
+.auth-shell .register-heading h2 { margin: 0; color: var(--text-primary); font: 750 clamp(1.8rem, 3vw, 2.3rem)/1.08 var(--font-display); letter-spacing: -0.045em; }
+.auth-heading p { margin: 10px 0 0; color: var(--text-secondary); font-size: 0.98rem; line-height: 1.55; }
+@keyframes auth-heading-in { from { opacity: 0; transform: translateY(6px); } }
+
+.auth-shell .auth-form { gap: 14px; }
+
+/* Campos rellenos con la etiqueta dentro */
+.auth-field { display: flex; flex-direction: column; gap: 7px; }
+.auth-field-box { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 62px; padding: 9px 16px 8px; border: 1.5px solid transparent; border-radius: 16px; background: rgba(255, 255, 255, 0.055); cursor: text; transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease; }
+.auth-field-box:hover { background: rgba(255, 255, 255, 0.075); }
+.auth-field-box:focus-within { border-color: var(--brand-primary); background: color-mix(in srgb, var(--brand-primary) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+.auth-field-label { color: var(--text-muted); font: 600 0.74rem var(--font-sans); transition: color 160ms ease; }
+.auth-field-box:focus-within .auth-field-label { color: var(--brand-primary); }
+.auth-field-input { width: 100%; padding: 3px 34px 0 0; border: 0; outline: 0; color: var(--text-primary); background: transparent; font: 500 1rem var(--font-sans); }
+.auth-field-input::placeholder { color: rgba(255, 255, 255, 0.26); }
+.auth-field-input:-webkit-autofill { -webkit-text-fill-color: var(--text-primary); transition: background-color 9999s; }
+.auth-field-eye { position: absolute; top: 50%; right: 12px; display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: var(--text-muted); background: transparent; cursor: pointer; transform: translateY(-50%); }
+.auth-field-eye:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.07); }
+.auth-field-eye svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.auth-field-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.auth-field-hint { color: var(--text-muted); font-size: 0.78rem; line-height: 1.45; }
+.auth-field-hint b { color: var(--text-secondary); font-weight: 650; }
+.auth-field-link { color: var(--text-secondary); font-size: 0.8rem; font-weight: 600; text-decoration: none; }
+.auth-field-link:hover { color: var(--brand-primary); }
+
+/* Los campos clásicos de las otras páginas, con el mismo aspecto */
+.auth-shell .auth-input { min-height: 56px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 16px; background: rgba(255, 255, 255, 0.055); font-size: 1rem; }
+.auth-shell .auth-input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand-primary) 12%, transparent); }
+
+/* Botones */
+.auth-shell .auth-submit { min-height: 54px; margin-top: 6px; border-radius: 999px; font-size: 1rem; box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--brand-primary) 70%, transparent); }
+.auth-secondary { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; border: 0; border-radius: 999px; color: var(--text-primary); background: rgba(255, 255, 255, 0.07); font: 700 0.98rem var(--font-sans); cursor: pointer; transition: background 160ms ease, transform 160ms ease; }
+.auth-secondary:hover { background: rgba(255, 255, 255, 0.11); transform: translateY(-1px); }
+
+.auth-providers { display: grid; gap: 14px; }
+.auth-google { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 11px; border: 0; border-radius: 999px; color: #111; background: #fff; font: 700 0.98rem var(--font-sans); cursor: pointer; transition: transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease; }
+.auth-google svg { width: 21px; height: 21px; }
+.auth-google:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 12px 26px -12px rgba(255, 255, 255, 0.5); }
+.auth-provider-row { display: flex; justify-content: center; gap: 14px; }
+.auth-provider-circle { display: grid; width: 54px; height: 54px; place-items: center; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 50%; color: var(--text-primary); background: rgba(255, 255, 255, 0.05); font-size: 1.3rem; cursor: pointer; transition: border-color 160ms ease, background 160ms ease, transform 160ms ease; }
+.auth-provider-circle:hover:not(:disabled) { border-color: var(--brand-primary); background: rgba(255, 255, 255, 0.09); transform: translateY(-2px); }
+.auth-provider-circle.discord { color: #5865f2; }
+.auth-provider-circle.twitch { color: #9146ff; }
+.auth-provider-circle.is-loading { animation: auth-pulse 1s ease-in-out infinite; }
+.auth-google:disabled, .auth-provider-circle:disabled { opacity: 0.55; cursor: wait; }
+@keyframes auth-pulse { 50% { opacity: 0.45; } }
+
+.auth-shell .auth-divider { margin: 24px 0; font-size: 0.8rem; }
+.auth-shell .auth-divider::before, .auth-shell .auth-divider::after { background: rgba(255, 255, 255, 0.09); }
+.auth-shell .auth-error { display: flex; gap: 8px; padding: 12px 14px; border: 0; border-radius: 14px; font-size: 0.86rem; }
+.auth-shell .auth-card-footer { justify-content: center; margin-top: 26px; padding-top: 0; border-top: 0; font-size: 0.9rem; }
+.auth-shell .auth-card-footer a { color: var(--brand-primary); }
+.auth-legal { margin: 18px 0 0; color: var(--text-muted); font-size: 0.75rem; line-height: 1.6; text-align: center; }
+.auth-legal a { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; }
+.auth-legal a:hover { color: var(--text-primary); }
+
+/* Registro por pasos */
+.auth-steps-top { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+.auth-round-back { display: grid; width: 40px; height: 40px; flex: 0 0 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: var(--text-primary); background: rgba(255, 255, 255, 0.07); cursor: pointer; }
+.auth-round-back:hover { background: rgba(255, 255, 255, 0.12); }
+.auth-round-back svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.auth-steps { display: flex; flex: 1; gap: 6px; }
+.auth-steps span { height: 4px; flex: 1; border-radius: 2px; background: rgba(255, 255, 255, 0.1); transition: background 260ms ease; }
+.auth-steps span.is-on { background: var(--brand-primary); }
+.auth-steps-count { color: var(--text-muted); font: 600 0.8rem var(--font-sans); }
+.auth-strength { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+.auth-strength span { width: 38px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); transition: background 200ms ease; }
+.auth-strength small { margin-left: 6px; color: var(--text-muted); font-size: 0.78rem; }
+.auth-strength.is-1 span:nth-child(-n+1) { background: #ef4444; }
+.auth-strength.is-2 span:nth-child(-n+2) { background: #f59e0b; }
+.auth-strength.is-3 span:nth-child(-n+3) { background: var(--brand-primary); }
+.auth-shell .register-invitation { margin-bottom: 20px; padding: 14px 16px; border-radius: 16px; }
+.auth-shell .register-invitation { display: grid; gap: 10px; border: 1px solid color-mix(in srgb, var(--brand-primary) 35%, transparent); background: color-mix(in srgb, var(--brand-primary) 7%, transparent); }
+.auth-shell .register-invitation strong { color: var(--text-primary); font-size: 0.92rem; }
+.auth-shell .register-invitation label { display: flex; align-items: flex-start; gap: 10px; color: var(--text-secondary); font-size: 0.84rem; line-height: 1.5; cursor: pointer; }
+.auth-shell .register-invitation input { margin-top: 3px; accent-color: var(--brand-primary); }
+.auth-shell .auth-flow-success-icon { width: 64px; height: 64px; border: 0; background: color-mix(in srgb, var(--brand-primary) 13%, transparent); }

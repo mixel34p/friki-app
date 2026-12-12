@@ -122,8 +122,9 @@
 .invite-qr-block span { color: var(--text-secondary); font-size: .76rem; }
 .invite-download { display: flex; align-items: center; gap: 6px; margin-top: 9px; padding: 0; border: 0; color: var(--text-primary); background: transparent; font-size: .78rem; cursor: pointer; }
 .invite-download svg { width: 14px; height: 14px; }
-.invite-card-brand { display: block; width: fit-content; margin: 25px auto 0; color: #777; font: 600 .72rem var(--font-display); }
-.invite-card-brand:hover { color: var(--text-secondary); }
+.invite-card-brand { display: flex; width: fit-content; align-items: center; gap: 8px; margin: 26px auto 0; color: var(--text-secondary); font: 700 .95rem var(--font-display); letter-spacing: -.01em; text-decoration: none; }
+.invite-card-brand img { width: 24px; height: 24px; object-fit: contain; }
+.invite-card-brand:hover { color: var(--text-primary); }
 .invite-preview-link { display: block; margin-top: 15px; color: var(--text-secondary); font-size: .8rem; }
 .invite-join { margin-top: 28px; }
 .invite-follow-choice { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 28px; color: var(--text-secondary); font-size: .8rem; line-height: 1.5; text-align: left; cursor: pointer; }

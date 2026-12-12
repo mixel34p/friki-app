@@ -186,6 +186,12 @@
 .review-post-action { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .2rem; border: 0; color: var(--text-muted); background: transparent; font: 600 .74rem var(--font-sans); }
 .review-post-action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .review-post-action.upcoming { opacity: .52; cursor: not-allowed; }
+.review-post-action.repost-button { color: var(--text-secondary); cursor: pointer; transition: color .18s ease, transform .18s ease; }
+.review-post-action.repost-button:hover { color: var(--review-page-accent); transform: translateY(-1px); }
+.review-post-action.repost-button.is-reposted { color: var(--review-page-accent); }
+.review-post-action.repost-button.is-reposted svg { stroke-width: 2.1; }
+.review-post-action.repost-button:disabled { opacity: .6; cursor: default; }
+.pwa-detail-screen .review-post-actions .review-post-action.repost-button.is-reposted { border-color: color-mix(in srgb, var(--review-page-accent) 40%, transparent); background: color-mix(in srgb, var(--review-page-accent) 10%, transparent); }
 .review-post-action.review-share-trigger { color: var(--text-secondary); cursor: pointer; transition: color .18s ease, transform .18s ease; }
 .review-post-action.review-share-trigger:hover { color: var(--review-page-accent); transform: translateY(-1px); }
 .review-post-action.guest-make-list-action { color: var(--review-page-accent); text-decoration: none; }

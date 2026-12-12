@@ -29,7 +29,9 @@ const TYPES = [
 const MEDIA = [
   { value: '', label: 'Todo el contenido' },
   { value: 'anime', label: 'Anime' },
+  { value: 'manga', label: 'Manga' },
   { value: 'game', label: 'Juegos' },
+  { value: 'character', label: 'Personajes' },
 ]
 
 function listTypeName(type) {
@@ -70,7 +72,7 @@ function ListCard({ item, template = false }) {
     <Link to={href} className="discover-list-thumbnail" tabIndex={-1} aria-hidden="true"><ListArtwork images={images} type={item.list_type} /></Link>
     <div className="discover-list-card-copy">
       <Link to={href} className="discover-list-card-link"><strong>{title}</strong></Link>
-      <span className="discover-list-card-tags"><span>{listTypeName(item.list_type)}</span>{item.media_type && <><span aria-hidden="true">·</span><span>{item.media_type === 'game' ? 'Juegos' : item.media_type === 'anime' ? 'Anime' : item.media_type}</span></>}</span>
+      <span className="discover-list-card-tags"><span>{listTypeName(item.list_type)}</span>{item.media_type && <><span aria-hidden="true">·</span><span>{{ game: 'Juegos', anime: 'Anime', manga: 'Manga', character: 'Personajes' }[item.media_type] || item.media_type}</span></>}</span>
       <Author key={profile?.id || 'anonymous'} profile={profile} />
     </div>
     {template ? <span className="discover-list-uses"><strong>{Number(item.uses_count || 0).toLocaleString('es-ES', { notation: 'compact', maximumFractionDigits: 1 })}</strong><span>{Number(item.uses_count) === 1 ? 'uso' : 'usos'}</span></span> : <div className="discover-list-like"><ListLikeButton listId={item.id} compact /></div>}

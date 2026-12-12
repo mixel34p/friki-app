@@ -11,9 +11,8 @@ import { navigatePwaRoute } from '../lib/pwaRouteTransition'
 import LoadingSpinner from '../components/LoadingSpinner'
 import DefaultAvatar from '../components/DefaultAvatar'
 import ImageCropperModal from '../components/ImageCropperModal'
-import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { arrayMove, SortableContext, rectSortingStrategy } from '@dnd-kit/sortable';
-import { SortableFavoriteItem } from '../components/profile/SortableFavoriteItem';
+import OnboardingLogPicker from '../components/OnboardingLogPicker'
+import { ensureRegistered } from '../lib/logCatalogService'
 
 import './Auth.css'
 import './Onboarding.css'
@@ -92,22 +91,12 @@ export default function Onboarding() {
     // Cropper State
     const [cropModal, setCropModal] = useState({ isOpen: false, type: null, src: null, aspect: 1 })
 
-    // Favorites
-    const [favorite_games, setFavoriteGames] = useState(savedDraft.favorite_games || [])
-    const [favorite_animes, setFavoriteAnimes] = useState(savedDraft.favorite_animes || [])
-    const [gameSearchQuery, setGameSearchQuery] = useState('')
-    const [gameSearchResults, setGameSearchResults] = useState([])
-    const [isSearchingGames, setIsSearchingGames] = useState(false)
-    const [activeGameSlot, setActiveGameSlot] = useState(null)
-
-    const [animeSearchQuery, setAnimeSearchQuery] = useState('')
-    const [animeSearchResults, setAnimeSearchResults] = useState([])
-    const [isSearchingAnime, setIsSearchingAnime] = useState(false)
-    const [activeAnimeSlot, setActiveAnimeSlot] = useState(null)
-
-    const sensors = useSensors(
-        useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
-    )
+    // Paso 2: obras ya disfrutadas que se registran al terminar (/log simplificado)
+    const [selection, setSelection] = useState(Array.isArray(savedDraft.selection) ? savedDraft.selection : [])
+    const [registered, setRegistered] = useState(null)
+    const toggleWork = work => setSelection(current => (
+        current.some(item => item.key === work.key) ? current.filter(item => item.key !== work.key) : [...current, work]
+    ))
 
     useEffect(() => {
         if (!onboardingDraftStorageKey || hydratedDraftKey === onboardingDraftStorageKey) return
@@ -121,8 +110,7 @@ export default function Onboarding() {
         setUsername(draft.username || '')
         setDisplayName(draft.displayName || '')
         setBirthDate(draft.birthDate || '')
-        setFavoriteGames(Array.isArray(draft.favorite_games) ? draft.favorite_games : [])
-        setFavoriteAnimes(Array.isArray(draft.favorite_animes) ? draft.favorite_animes : [])
+        setSelection(Array.isArray(draft.selection) ? draft.selection : [])
         try {
             setStep(window.sessionStorage.getItem(onboardingStepStorageKey) === '2' ? 2 : 1)
         } catch {
@@ -145,11 +133,10 @@ export default function Onboarding() {
                 username,
                 displayName,
                 birthDate,
-                favorite_games,
-                favorite_animes
+                selection
             }))
         } catch {}
-    }, [onboardingDraftStorageKey, hydratedDraftKey, username, displayName, birthDate, favorite_games, favorite_animes])
+    }, [onboardingDraftStorageKey, hydratedDraftKey, username, displayName, birthDate, selection])
 
     useEffect(() => {
         if (!user || hydratedDraftKey !== onboardingDraftStorageKey) return
@@ -240,78 +227,6 @@ export default function Onboarding() {
             clearTimeout(timeout)
         }
     }, [username, user?.id])
-
-    useEffect(() => {
-        if (gameSearchQuery.length < 3) { setGameSearchResults([]); return }
-        const t = setTimeout(async () => {
-            setIsSearchingGames(true)
-            const { searchGames } = await import('../lib/gameService')
-            const results = await searchGames(gameSearchQuery)
-            setGameSearchResults(results)
-            setIsSearchingGames(false)
-        }, 500)
-        return () => clearTimeout(t)
-    }, [gameSearchQuery])
-
-    useEffect(() => {
-        if (animeSearchQuery.length < 3) { setAnimeSearchResults([]); return }
-        const t = setTimeout(async () => {
-            setIsSearchingAnime(true)
-            const { searchAnime } = await import('../lib/animeService')
-            const results = await searchAnime(animeSearchQuery)
-            setAnimeSearchResults(results)
-            setIsSearchingAnime(false)
-        }, 500)
-        return () => clearTimeout(t)
-    }, [animeSearchQuery])
-
-    const selectGame = (game) => {
-        const selectedGame = { id: game.id, name: game.name, cover_url: game.cover_url || game.image_url }
-        setFavoriteGames(prev => {
-            if (activeGameSlot === null) return prev.length < 4 ? [...prev, selectedGame] : prev
-            if (activeGameSlot < prev.length) {
-                const next = [...prev]
-                next[activeGameSlot] = selectedGame
-                return next
-            }
-            return prev.length < 4 ? [...prev, selectedGame] : prev
-        })
-        setActiveGameSlot(null)
-        setGameSearchQuery(''); setGameSearchResults([])
-    }
-    const removeGame = (index) => setFavoriteGames(prev => { const n = [...prev]; n.splice(index,1); return n; })
-    const handleDragEndGames = ({ active, over }) => {
-        if (!over || active.id === over.id) return
-        setFavoriteGames(current => {
-            const oldIndex = current.findIndex(game => game.id === active.id)
-            const newIndex = current.findIndex(game => game.id === over.id)
-            return oldIndex < 0 || newIndex < 0 ? current : arrayMove(current, oldIndex, newIndex)
-        })
-    }
-
-    const selectAnime = (anime) => {
-        const selectedAnime = { id: anime.id, title: anime.title, cover_url: anime.cover_url || anime.image_url }
-        setFavoriteAnimes(prev => {
-            if (activeAnimeSlot === null) return prev.length < 4 ? [...prev, selectedAnime] : prev
-            if (activeAnimeSlot < prev.length) {
-                const next = [...prev]
-                next[activeAnimeSlot] = selectedAnime
-                return next
-            }
-            return prev.length < 4 ? [...prev, selectedAnime] : prev
-        })
-        setActiveAnimeSlot(null)
-        setAnimeSearchQuery(''); setAnimeSearchResults([])
-    }
-    const removeAnime = (index) => setFavoriteAnimes(prev => { const n = [...prev]; n.splice(index,1); return n; })
-    const handleDragEndAnimes = ({ active, over }) => {
-        if (!over || active.id === over.id) return
-        setFavoriteAnimes(current => {
-            const oldIndex = current.findIndex(anime => anime.id === active.id)
-            const newIndex = current.findIndex(anime => anime.id === over.id)
-            return oldIndex < 0 || newIndex < 0 ? current : arrayMove(current, oldIndex, newIndex)
-        })
-    }
 
     const handleFileChange = (e, type) => {
         const file = e.target.files[0]
@@ -437,8 +352,8 @@ export default function Onboarding() {
                     pronouns: '',
                     platforms: [],
                     theme_color: DEFAULT_THEME_COLOR,
-                    favorite_games,
-                    favorite_animes,
+                    favorite_games: [],
+                    favorite_animes: [],
                     onboarding_completed: true
                 })
                 
@@ -449,6 +364,14 @@ export default function Onboarding() {
                     if (profileLookupError) throw profileLookupError
                     if (!existingProfile) throw new Error('Ese nombre de usuario ya está registrado.')
                 } else throw profileError
+            }
+
+            // Lo elegido en el paso 2 entra en la biblioteca, sin nota ni reseña (como «Registrar» en /log).
+            // Si alguna falla no se bloquea la entrada: se puede registrar luego.
+            for (const [index, work] of selection.entries()) {
+                setRegistered(index + 1)
+                try { await ensureRegistered(user.id, work.type, work.id) }
+                catch (registerError) { console.warn('No se pudo registrar', work.key, registerError) }
             }
 
             const guestListDraft = readGuestListDraft(null, { requireRegistration: true })
@@ -480,6 +403,7 @@ export default function Onboarding() {
             console.error('Onboarding Error:', err)
             setError(err.message || 'Hubo un error al guardar tu perfil. Inténtalo de nuevo.')
             setLoading(false)
+            setRegistered(null)
         }
     }
 
@@ -495,7 +419,7 @@ export default function Onboarding() {
                     <div className="register-progress" aria-label={`Paso ${step} de 2`}>
                         <div className="register-progress-track"><span style={{ width: `${(step / 2) * 100}%` }} /></div>
                         <div className="register-progress-labels">
-                            {['Identidad', 'Favoritos'].map((label, index) => (
+                            {['Identidad', 'Tu biblioteca'].map((label, index) => (
                                 <span className={index + 1 <= step ? 'active' : ''} key={label}>{label}</span>
                             ))}
                         </div>
@@ -595,72 +519,12 @@ export default function Onboarding() {
                 )}
 
                 {step === 2 && (
-                    <div className="onboarding-step step-2">
-                        <div className="ep-field onboarding-favorite-field">
-                            <label className="ep-label onboarding-favorite-heading">
-                                <span className="onboarding-favorite-title">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 12a10 10 0 0 1 10-10h0a10 10 0 0 1 10 10v0a10 10 0 0 1-10 10h0a10 10 0 0 1-10-10v0z"></path><path d="M12 2a10 10 0 0 0-10 10h20a10 10 0 0 0-10-10z"></path><path d="M6 12h4"></path><path d="M8 10v4"></path><path d="M15 11h.01"></path><path d="M17 13h.01"></path></svg>
-                                    Juegos favoritos (Top 4)
-                                </span>
-                                <span className="onboarding-favorite-count">{favorite_games.length}/4</span>
-                            </label>
-                            <div className="ep-favorites-grid">
-                                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEndGames}>
-                                    <SortableContext items={favorite_games.map(game => game.id)} strategy={rectSortingStrategy}>
-                                        {favorite_games.map((game, index) => (
-                                            <SortableFavoriteItem
-                                                key={game.id}
-                                                item={game}
-                                                onRemove={() => removeGame(index)}
-                                                onClick={() => setActiveGameSlot(index)}
-                                            />
-                                        ))}
-                                    </SortableContext>
-                                </DndContext>
-                                {Array.from({ length: 4 - favorite_games.length }).map((_, index) => {
-                                    const slot = favorite_games.length + index
-                                    return (
-                                        <button key={`game-slot-${slot}`} type="button" className={`ep-empty-slot onboarding-favorite-empty ${activeGameSlot === slot ? 'active' : ''}`} aria-label="Añadir juego favorito" onClick={() => { setGameSearchQuery(''); setGameSearchResults([]); setActiveGameSlot(slot) }}>
-                                            <span className="onboarding-favorite-add-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg></span>
-                                            <span className="onboarding-favorite-add-label">Añadir juego</span>
-                                        </button>
-                                    )
-                                })}
-                            </div>
+                    <div className="onboarding-step step-2 onboarding-library-step">
+                        <div className="onboarding-library-intro">
+                            <h2>¿Qué has disfrutado ya?</h2>
+                            <p>Marca lo que ya has jugado, visto o leído y lo añadimos a tu biblioteca. Puedes saltarlo y hacerlo más tarde.</p>
                         </div>
-
-                        <div className="ep-field onboarding-favorite-field">
-                            <label className="ep-label onboarding-favorite-heading">
-                                <span className="onboarding-favorite-title">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect><polyline points="17 2 12 7 7 2"></polyline></svg>
-                                    Animes favoritos (Top 4)
-                                </span>
-                                <span className="onboarding-favorite-count">{favorite_animes.length}/4</span>
-                            </label>
-                            <div className="ep-favorites-grid">
-                                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEndAnimes}>
-                                    <SortableContext items={favorite_animes.map(anime => anime.id)} strategy={rectSortingStrategy}>
-                                        {favorite_animes.map((anime, index) => (
-                                            <SortableFavoriteItem
-                                                key={anime.id}
-                                                item={{ ...anime, name: anime.title }}
-                                                onRemove={() => removeAnime(index)}
-                                                onClick={() => setActiveAnimeSlot(index)}
-                                            />
-                                        ))}
-                                    </SortableContext>
-                                </DndContext>
-                                {Array.from({ length: 4 - favorite_animes.length }).map((_, index) => {
-                                    const slot = favorite_animes.length + index
-                                    return (
-                                        <button key={`anime-slot-${slot}`} type="button" className={`ep-empty-slot onboarding-favorite-empty ${activeAnimeSlot === slot ? 'active' : ''}`} aria-label="Añadir anime favorito" onClick={() => { setAnimeSearchQuery(''); setAnimeSearchResults([]); setActiveAnimeSlot(slot) }}>
-                                            <span className="onboarding-favorite-add-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 5v14M5 12h14" /></svg></span>
-                                            <span className="onboarding-favorite-add-label">Añadir anime</span>
-                                        </button>
-                                    )
-                                })}
-                            </div>
-                        </div>
+                        <OnboardingLogPicker selection={selection} onToggle={toggleWork} />
                     </div>
                 )}
                 </div>
@@ -668,7 +532,11 @@ export default function Onboarding() {
                     <div className="onboarding-actions">
                         <div className="onboarding-action-main">
                             <button className="btn btn-primary onboarding-next" onClick={handleNextStep} disabled={loading}>
-                                {loading ? <LoadingSpinner size="sm" /> : (step === 2 ? 'Finalizar y entrar' : 'Siguiente')}
+                                {loading
+                                    ? (registered && selection.length ? `Registrando ${registered} de ${selection.length}…` : <LoadingSpinner size="sm" />)
+                                    : step === 2
+                                        ? (selection.length ? `Registrar ${selection.length} ${selection.length === 1 ? 'obra' : 'obras'} y entrar` : 'Saltar por ahora')
+                                        : 'Siguiente'}
                             </button>
                         </div>
                         {step === 1 ? (
@@ -716,84 +584,6 @@ export default function Onboarding() {
                     onCancel={() => setCropModal({ isOpen: false, type: null, src: null, aspect: 1 })}
                 />
             )}
-
-            {/* Top 4 Modals */}
-            {activeGameSlot !== null && createPortal((
-                <div className="ep-overlay" style={{ zIndex: 9999 }} onClick={() => setActiveGameSlot(null)}>
-                    <div className="ep-modal onboarding-picker-modal" onClick={e => e.stopPropagation()}>
-                        <div className="ep-modal-header">
-                            <h3 className="ep-modal-title">Elige un juego</h3>
-                            <button className="ep-close-btn" onClick={() => setActiveGameSlot(null)} type="button">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                            </button>
-                        </div>
-                        <div className="ep-modal-body onboarding-picker-body">
-                            <div className="onboarding-picker-search">
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.3"/><path d="m16.2 16.2 4.3 4.3"/></svg>
-                                <input
-                                    type="text"
-                                    className="ep-input onboarding-picker-input"
-                                    placeholder="Buscar juego..."
-                                    value={gameSearchQuery}
-                                    onChange={e => setGameSearchQuery(e.target.value)}
-                                    autoFocus
-                                />
-                            </div>
-                            {isSearchingGames && <p className="ep-searching" style={{ marginTop: '12px' }}>Buscando...</p>}
-                            {gameSearchQuery.length < 3 && <p className="onboarding-picker-hint">Escribe al menos 3 caracteres para buscar.</p>}
-                            {gameSearchResults.length > 0 && (
-                                <div className="ep-search-results onboarding-picker-results">
-                                    {gameSearchResults.slice(0, 5).map(game => (
-                                        <button key={game.id} type="button" className="ep-search-result" onClick={() => selectGame(game)}>
-                                            {(game.cover_url || game.image_url) && <img src={game.cover_url || game.image_url} alt="" className="square-cover" />}
-                                            <span className="ep-search-result-name">{game.name}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {gameSearchQuery.length >= 3 && !isSearchingGames && gameSearchResults.length === 0 && <p className="onboarding-picker-hint">No encontramos juegos con ese nombre.</p>}
-                        </div>
-                    </div>
-                </div>
-            ), document.body)}
-            {activeAnimeSlot !== null && createPortal((
-                <div className="ep-overlay" style={{ zIndex: 9999 }} onClick={() => setActiveAnimeSlot(null)}>
-                    <div className="ep-modal onboarding-picker-modal" onClick={e => e.stopPropagation()}>
-                        <div className="ep-modal-header">
-                            <h3 className="ep-modal-title">Elige un anime</h3>
-                            <button className="ep-close-btn" onClick={() => setActiveAnimeSlot(null)} type="button">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                            </button>
-                        </div>
-                        <div className="ep-modal-body onboarding-picker-body">
-                            <div className="onboarding-picker-search">
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.3"/><path d="m16.2 16.2 4.3 4.3"/></svg>
-                                <input
-                                    type="text"
-                                    className="ep-input onboarding-picker-input"
-                                    placeholder="Buscar anime..."
-                                    value={animeSearchQuery}
-                                    onChange={e => setAnimeSearchQuery(e.target.value)}
-                                    autoFocus
-                                />
-                            </div>
-                            {isSearchingAnime && <p className="ep-searching" style={{ marginTop: '12px' }}>Buscando...</p>}
-                            {animeSearchQuery.length < 3 && <p className="onboarding-picker-hint">Escribe al menos 3 caracteres para buscar.</p>}
-                            {animeSearchResults.length > 0 && (
-                                <div className="ep-search-results onboarding-picker-results">
-                                    {animeSearchResults.slice(0, 5).map(anime => (
-                                        <button key={anime.id} type="button" className="ep-search-result" onClick={() => selectAnime(anime)}>
-                                            {(anime.cover_url || anime.image_url) && <img src={anime.cover_url || anime.image_url} alt="" className="square-cover" />}
-                                            <span className="ep-search-result-name">{anime.title}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {animeSearchQuery.length >= 3 && !isSearchingAnime && animeSearchResults.length === 0 && <p className="onboarding-picker-hint">No encontramos animes con ese nombre.</p>}
-                        </div>
-                    </div>
-                </div>
-            ), document.body)}
         </div>
     )
 }

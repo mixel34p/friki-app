@@ -3,7 +3,7 @@ import { useSearchParams, useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext';
 import {
     DndContext, DragOverlay, pointerWithin,
-    PointerSensor, useSensor, useSensors, useDroppable
+    PointerSensor, useSensor, useSensors, useDroppable, useDraggable
 } from '@dnd-kit/core';
 import {
     SortableContext, useSortable, rectSortingStrategy, arrayMove
@@ -14,12 +14,14 @@ import { getTemplateById, createList, updateList, getListById, incrementTemplate
 import { searchWorks } from '../../lib/workAdapters';
 import { workType } from '../../lib/workTypes';
 import { getDiscoverWorks } from '../../lib/discoverWorksService';
+import { getPopularCharacters, searchCharacters } from '../../lib/characterService';
 import { getTierLabelFontSize } from '../../lib/tierLabel';
 import { navigateBackOrHome } from '../../lib/navigation';
 import { navigatePwaRoute } from '../../lib/pwaRouteTransition';
 import CustomItemGroupsPicker from '../../components/CustomItemGroupsPicker';
 import { ListPostPreview, generateListImage } from './ViewList';
 import { requestGuestListRegistration, saveGuestListDraft } from '../../lib/guestListDraft';
+import GuestListShareDialog from '../../components/GuestListShareDialog';
 import TierLabelEditor from './TierLabelEditor';
 import AlignmentBoard from '../../components/AlignmentBoard';
 import AlignmentEditCell from '../../components/AlignmentEditCell';
@@ -97,6 +99,48 @@ const IconChevronLeft = () => (
 );
 
 // ─── Main Component ────────────────────────────────────────────────────────────
+const SEARCH_SECTIONS = [
+    { id: 'anime', label: 'Anime', hint: 'Series y películas', color: '#f472b6', icon: 'M4 7h16v11H4zM8 3l4 4 4-4' },
+    { id: 'manga', label: 'Manga', hint: 'Tomos y capítulos', color: '#fb923c', icon: 'M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5zM4 5.5v16' },
+    { id: 'character', label: 'Personajes', hint: 'Anime, manga y videojuegos', color: '#a78bfa', icon: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21a8 8 0 0 1 16 0' },
+    { id: 'game', label: 'Juegos', hint: 'Todas las plataformas', color: '#60a5fa', icon: 'M6 11h4M8 9v4M15 12h.01M18 10h.01M17.3 5H6.7a4 4 0 0 0-3.95 3.4L2 14a3 3 0 0 0 5.4 2.2L9 14h6l1.6 2.2A3 3 0 0 0 22 14l-.75-5.6A4 4 0 0 0 17.3 5z' },
+];
+
+/** Secciones del buscador en listas libres: primero eliges qué buscar. */
+function SearchSections({ onPick }) {
+    return <div className="cl-sections">
+        <div className="cl-results-heading">¿Qué quieres añadir?</div>
+        <div className="cl-sections-grid">{SEARCH_SECTIONS.map(section => <button key={section.id} type="button" className="cl-section" onClick={() => onPick(section.id)} style={{ '--section-color': section.color }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={section.icon} /></svg>
+            <span>{section.label}</span>
+        </button>)}</div>
+    </div>;
+}
+
+function SectionBack({ section, onBack }) {
+    return <button type="button" className="cl-section-back" onClick={onBack} aria-label="Volver a las secciones">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        {SEARCH_SECTIONS.find(item => item.id === section)?.label}
+    </button>;
+}
+
+// Personajes: en los grids llenan la casilla (las portadas se ven enteras).
+const isCharacterItem = item => item?.media_type === 'character' || item?.type === 'character' || String(item?.id || '').startsWith('catalog:character:');
+
+/** Resultado del buscador: se pulsa para mandarlo a la biblioteca o se arrastra directo a la lista. */
+function DraggableResult({ dragId, searchItem, disabled, children, ...props }) {
+    const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: dragId, data: { searchItem }, disabled });
+    return <button ref={setNodeRef} type="button" {...props} {...attributes} {...listeners} disabled={disabled}
+        style={{ opacity: isDragging ? 0.4 : undefined, touchAction: 'manipulation' }}>{children}</button>;
+}
+
+const CHARACTER_KINDS = [['all', 'Todos'], ['anime', 'Anime y manga'], ['game', 'Videojuegos']];
+function CharacterKindControl({ value, onChange }) {
+    return <div className="cl-ranking-media-control in-search" role="group" aria-label="Filtrar personajes por origen">
+        {CHARACTER_KINDS.map(([id, label]) => <button key={id} type="button" className={value === id ? 'active' : ''} aria-pressed={value === id} onClick={() => onChange(id)}>{label}</button>)}
+    </div>;
+}
+
 export default function CreateList() {
     const { id } = useParams();
     const [searchParams] = useSearchParams();
@@ -117,6 +161,12 @@ export default function CreateList() {
     const [content, setContent] = useState(null);
 
     const [searchQuery, setSearchQuery] = useState('');
+    // Listas libres (sin plantilla): antes de buscar se elige sección (anime, manga, personajes, juegos).
+    const [searchSection, setSearchSection] = useState(null);
+    // Dentro de «Personajes»: todos, anime y manga (AniList) o videojuegos (IGDB).
+    const [characterKind, setCharacterKind] = useState('all');
+    const sectionMode = !template && listType !== 'ranking';
+    const searchLabel = (searchSection || mediaType) === 'character' ? 'personajes' : workType(searchSection || mediaType).plural.toLowerCase();
     const [searchResults, setSearchResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const defaultResultsCache = useRef({});
@@ -204,8 +254,39 @@ export default function CreateList() {
         }
     }, [id, templateId, fromListId, standaloneType, template, profile, defaultTitleSet, navigate]);
 
+    // Cada pantalla del editor se inicializa UNA vez. Antes, al volver a la pestaña Supabase refrescaba la
+    // sesión, cambiaba `profile` y este efecto se volvía a ejecutar, reiniciando la lista a medio hacer.
+    const editorKey = [id || '', templateId || '', fromListId || '', standaloneType || '', publishDraftKey || ''].join('|');
+    const autosaveKey = `list-editor-autosave:${editorKey}`;
+    const loadedEditorKey = useRef(null);
+    const restoredFromAutosave = useRef(false);
+
     // ── Load template or existing list ──
     useEffect(() => {
+        if (loadedEditorKey.current === editorKey) return;
+        loadedEditorKey.current = editorKey;
+        restoredFromAutosave.current = false;
+        // Si la pestaña se recargó o el navegador la descartó, se recupera lo que llevabas.
+        if (!id) {
+            try {
+                const saved = JSON.parse(sessionStorage.getItem(autosaveKey) || 'null');
+                const editor = saved?.editor;
+                if (editor?.content && editor?.typeConfig) {
+                    setTitle(editor.title || '');
+                    setListType(editor.listType || 'tierlist');
+                    setMediaType(editor.mediaType || 'game');
+                    setTypeConfig(editor.typeConfig);
+                    setLinkedTemplateId(editor.templateId || null);
+                    setContent(editor.content);
+                    setPool(editor.pool || []);
+                    setVisibility(editor.visibility || 'public');
+                    setDefaultTitleSet(true);
+                    restoredFromAutosave.current = true;
+                    if (editor.templateId) getTemplateById(editor.templateId).then(setTemplate).catch(err => console.error('No se pudo volver a cargar la plantilla:', err));
+                    return;
+                }
+            } catch { /* autoguardado corrupto: se empieza de cero */ }
+        }
         if (publishDraftKey) {
             try {
                 const stored = sessionStorage.getItem(`share-list-draft:${publishDraftKey}`);
@@ -354,7 +435,21 @@ export default function CreateList() {
                 }
             }).catch(err => setError(err.message));
         }
-    }, [templateId, fromListId, id, profile, standaloneType, publishDraftKey, navigate]);
+    }, [editorKey, autosaveKey, templateId, fromListId, id, profile, standaloneType, publishDraftKey, navigate]);
+
+    // Autoguardado del progreso (solo listas nuevas) mientras editas.
+    useEffect(() => {
+        if (id || !content || !typeConfig || loadedEditorKey.current !== editorKey) return undefined;
+        const timer = setTimeout(() => {
+            try {
+                sessionStorage.setItem(autosaveKey, JSON.stringify({ editor: {
+                    title, listType, mediaType, typeConfig, content, pool, visibility,
+                    templateId: template?.id || linkedTemplateId || null,
+                } }));
+            } catch { /* sin espacio: no pasa nada */ }
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [id, editorKey, autosaveKey, title, listType, mediaType, typeConfig, content, pool, visibility, template, linkedTemplateId]);
 
     useEffect(() => {
         if (!guestFinishOpen) return undefined;
@@ -386,7 +481,8 @@ export default function CreateList() {
     useEffect(() => {
         const query = searchQuery.trim();
         const controller = new AbortController();
-        const searchTypes = !template ? ['game', 'anime', 'manga'] : [mediaType];
+        if (sectionMode && !searchSection) { setSearchResults([]); setIsSearching(false); return () => controller.abort(); }
+        const searchTypes = sectionMode ? [searchSection] : !template ? ['game', 'anime', 'manga'] : [mediaType];
         if (!query) {
             const cachedResults = defaultResultsCache.current[mediaType];
             if (template && cachedResults) {
@@ -396,6 +492,8 @@ export default function CreateList() {
             }
             setIsSearching(true);
             Promise.allSettled(searchTypes.map(async type => {
+                // Personajes: otra fuente (AniList), ya con la forma de un elemento.
+                if (type === 'character') return getPopularCharacters(24, { signal: controller.signal, kind: characterKind });
                 const works = await getDiscoverWorks(type);
                 return [...works]
                     .sort((a, b) => b.registrations - a.registrations || b.databasePopularity - a.databasePopularity || (b.externalScore || 0) - (a.externalScore || 0) || a.title.localeCompare(b.title, 'es'))
@@ -426,7 +524,7 @@ export default function CreateList() {
         const timer = setTimeout(async () => {
             setIsSearching(true);
             try {
-                const results = await Promise.allSettled(searchTypes.map(type => searchWorks(type, query, 24, { signal: controller.signal })));
+                const results = await Promise.allSettled(searchTypes.map(type => type === 'character' ? searchCharacters(query, 24, { signal: controller.signal, kind: characterKind }) : searchWorks(type, query, 24, { signal: controller.signal })));
                 const byType = Object.fromEntries(searchTypes.map((type, index) => [
                     type,
                     results[index]?.status === 'fulfilled'
@@ -445,12 +543,13 @@ export default function CreateList() {
             }
         }, 350);
         return () => { clearTimeout(timer); controller.abort(); };
-    }, [searchQuery, mediaType, template]);
+    }, [searchQuery, mediaType, template, searchSection, sectionMode, characterKind]);
 
-    const handleAddToPool = useCallback((item) => {
+    // Resultado de búsqueda → elemento de la lista.
+    const toListItem = useCallback((item) => {
         const itemType = item.media_type || mediaType;
         const itemId = !template && !String(item.id).startsWith('catalog:') ? `catalog:${itemType}:${item.id}` : String(item.id);
-        const newItem = {
+        return {
             ...item,
             id: itemId,
             name: item.name || item.title,
@@ -458,6 +557,11 @@ export default function CreateList() {
             image_url: item.image_url || item.cover_url || item.cover?.url,
             ...(!template ? { media_type: itemType } : {}),
         };
+    }, [mediaType, template]);
+
+    const handleAddToPool = useCallback((item) => {
+        const newItem = toListItem(item);
+        const itemId = newItem.id;
         if (listType === 'ranking' && !template) {
             const alreadySelected = Object.values(content || {}).flat().some(existing => String(existing?.id) === itemId)
                 || pool.some(existing => String(existing?.id) === itemId);
@@ -476,7 +580,7 @@ export default function CreateList() {
             if (prev.find(i => i.id === itemId)) return prev;
             return [...prev, newItem];
         });
-    }, [listType, template, content, pool, typeConfig.max_items, mediaType, rankingSlotTarget]);
+    }, [listType, template, content, pool, typeConfig.max_items, rankingSlotTarget, toListItem]);
 
     const handleAddGroup = group => {
         const items = (group.items || []).map((item, index) => ({
@@ -561,17 +665,41 @@ export default function CreateList() {
     // ─── DnD ──────────────────────────────────────────────────────────────────
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
+    const [dragFromSearch, setDragFromSearch] = useState(false);
     const handleDragStart = useCallback((event) => {
         const { active } = event;
+        // Desde el buscador no hay «vuelta» animada al soltar (se queda en el sitio donde lo dejas).
+        setDragFromSearch(Boolean(active.data.current?.searchItem));
+        if (active.data.current?.searchItem) { setActiveItem(toListItem(active.data.current.searchItem)); return; }
         const item = active.data.current?.item || pool.find(i => i.id === active.id)
             || Object.values(content).flat().find(i => i?.id === active.id);
         setActiveItem(item || { id: active.id });
-    }, [pool, content]);
+    }, [pool, content, toListItem]);
 
     const handleDragEnd = useCallback((event) => {
         setActiveItem(null);
         const { active, over } = event;
         if (!over) return;
+        // Arrastrado directamente desde el buscador (sin pasar por la biblioteca).
+        if (active.data.current?.searchItem) {
+            const item = toListItem(active.data.current.searchItem);
+            const target = over.data.current?.sortable?.containerId || over.id;
+            const exists = pool.some(value => String(value.id) === String(item.id))
+                || Object.values(content || {}).flat().some(value => String(value?.id) === String(item.id));
+            if (exists) return;
+            const toPool = value => value && setPool(previous => previous.some(entry => String(entry.id) === String(value.id)) ? previous : [...previous, value]);
+            if (target === 'pool') return toPool(item);
+            if (!Object.hasOwn(content || {}, target)) return;
+            if (listType === 'tierlist') {
+                setContent(previous => ({ ...previous, [target]: [...(previous[target] || []), item] }));
+            } else {
+                // Grid, ranking y alineamiento: una casilla = un elemento; el que hubiera vuelve a la biblioteca.
+                const displaced = listType === 'alignment' ? alignmentItem(content[target]) : content[target]?.[0];
+                setContent(previous => ({ ...previous, [target]: [item] }));
+                toPool(displaced);
+            }
+            return;
+        }
         if (listType === 'alignment') {
             const source = active.data.current?.alignmentCell;
             const target = over.data.current?.sortable?.containerId || over.id;
@@ -632,7 +760,7 @@ export default function CreateList() {
                 [targetContainer]: [...(prev[targetContainer] || []), item]
             }));
         }
-    }, [pool, content, listType, typeConfig]);
+    }, [pool, content, listType, typeConfig, toListItem]);
 
     const changeRankingSize = delta => {
         const current = Number(typeConfig.max_items) || DEFAULT_TIER_CONFIG.ranking.max_items;
@@ -703,6 +831,14 @@ export default function CreateList() {
         const cell = { id: `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, label: `Grid ${cells.length + 1}` };
         setTypeConfig(previous => ({ ...previous, cells: [...(previous.cells || []), cell] }));
         setContent(previous => ({ ...previous, [`c${cells.length}`]: [] }));
+    };
+
+    // Botón ✕ de una casilla: si tiene algo, lo quita (vuelve a la biblioteca); si está vacía, elimina la casilla.
+    const clearOrRemoveGridCell = index => {
+        const item = content?.[`c${index}`]?.[0];
+        if (!item) return removeGridCell(index);
+        setContent(previous => ({ ...previous, [`c${index}`]: [] }));
+        setPool(previous => previous.some(entry => String(entry.id) === String(item.id)) ? previous : [...previous, item]);
     };
 
     const removeGridCell = removedIndex => {
@@ -785,6 +921,7 @@ export default function CreateList() {
     };
 
     // ── Save ──────────────────────────────────────────────────────────────────
+    // (La pregunta de «¿convertir en plantilla?» se hace al publicar, en SharePage.)
     const handleSave = async () => {
         if (!title.trim()) { alert('Ponle un título a la lista'); return; }
         if (listType === 'tierlist' && (typeConfig.tiers || []).length > 10) {
@@ -805,7 +942,10 @@ export default function CreateList() {
                     dbContent[`c${i}`] = (content[`c${i}`] && content[`c${i}`][0]) || null;
                 });
             }
-            const rankingMediaType = listType === 'ranking' && !template
+            // Lista libre hecha solo de personajes → lista de personajes (para filtrarlas en Descubrir).
+            const catalogItems = Object.values(content || {}).flat().filter(item => String(item?.id || '').startsWith('catalog:'));
+            const onlyCharacters = !template && listType !== 'ranking' && catalogItems.length > 0 && catalogItems.every(item => item.media_type === 'character');
+            const rankingMediaType = onlyCharacters ? 'character' : listType === 'ranking' && !template
                 ? dbContent.find(item => ['game', 'anime', 'manga'].includes(item?.media_type))?.media_type || mediaType
                 : mediaType;
             const payload = {
@@ -836,6 +976,7 @@ export default function CreateList() {
                     payload,
                 };
                 sessionStorage.setItem(`share-list-draft:${draftKey}`, JSON.stringify(draft));
+                try { sessionStorage.removeItem(autosaveKey); } catch { /* nada */ }
                 navigatePwaRoute(navigate, `/share?listDraft=${encodeURIComponent(draftKey)}`);
                 return;
             }
@@ -931,15 +1072,16 @@ export default function CreateList() {
             ══════════════════════════════════════════ */}
             <div className={`cl-workspace ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
 
+                {/* Un único DndContext para el editor y el buscador: los resultados se arrastran directos a la lista. */}
+                <DndContext
+                    sensors={sensors}
+                    collisionDetection={pointerWithin}
+                    onDragStart={handleDragStart}
+                    onDragEnd={handleDragEnd}
+                    onDragCancel={() => setActiveItem(null)}
+                >
                 {/* EDITOR */}
                 <main className="cl-editor">
-                    <DndContext
-                        sensors={sensors}
-                        collisionDetection={pointerWithin}
-                        onDragStart={handleDragStart}
-                        onDragEnd={handleDragEnd}
-                        onDragCancel={() => setActiveItem(null)}
-                    >
                         {/* TIERLIST */}
                         {listType === 'tierlist' && (
                             <div className="cl-tierlist">
@@ -1033,7 +1175,14 @@ export default function CreateList() {
                                             <div className="cl-grid-drop-wrapper">
                                                 <DropZone id={`c${i}`} items={content[`c${i}`] || []} />
                                             </div>
-                                            {isEditableStandaloneGrid && <button type="button" className="cl-grid-remove-cell" onClick={() => removeGridCell(i)} disabled={(typeConfig.cells || []).length <= 1} aria-label={`Eliminar ${cell.label || `Grid ${i + 1}`}`} title="Eliminar grid"><IconX /></button>}
+                                            {(() => {
+                                                const filled = Boolean(content[`c${i}`]?.[0]);
+                                                if (!filled && !isEditableStandaloneGrid) return null;
+                                                const label = cell.label || `Grid ${i + 1}`;
+                                                return <button type="button" className="cl-grid-remove-cell" onClick={() => clearOrRemoveGridCell(i)}
+                                                    disabled={!filled && (typeConfig.cells || []).length <= 1}
+                                                    aria-label={filled ? `Quitar el contenido de ${label}` : `Eliminar ${label}`} title={filled ? 'Quitar contenido' : 'Eliminar grid'}><IconX /></button>;
+                                            })()}
                                             <div className="cl-grid-label">
                                                 {isEditableStandaloneGrid
                                                     ? <textarea aria-label={`Texto de ${cell.label || `Grid ${i + 1}`}`} value={cell.label || ''} onChange={event => updateGridCell(i, { label: event.target.value })} placeholder="Etiqueta..." rows={2} />
@@ -1073,7 +1222,7 @@ export default function CreateList() {
                                 />
                             </div>
 
-                        <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
+                        <DragOverlay dropAnimation={dragFromSearch ? null : { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
                             {activeItem ? (
                                 <div className="cl-drag-ghost">
                                     {activeItem.image_url
@@ -1083,7 +1232,6 @@ export default function CreateList() {
                                 </div>
                             ) : null}
                         </DragOverlay>
-                    </DndContext>
                 </main>
 
                 {/* SIDEBAR */}
@@ -1141,8 +1289,11 @@ export default function CreateList() {
                                 </div>
 
                                 {/* Search tab */}
-                                {activeTab === 'search' && (
+                                {activeTab === 'search' && sectionMode && !searchSection && <SearchSections onPick={section => { setSearchSection(section); setSearchQuery(''); }} />}
+                                {activeTab === 'search' && (!sectionMode || searchSection) && (
                                     <>
+                                        {sectionMode && <SectionBack section={searchSection} onBack={() => { setSearchSection(null); setSearchQuery(''); }} />}
+                                        {sectionMode && searchSection === 'character' && <CharacterKindControl value={characterKind} onChange={setCharacterKind} />}
                                         {listType === 'ranking' && !template && <div className="cl-ranking-media-control in-search" role="group" aria-label="Filtrar la búsqueda por categoría">
                                             <button type="button" className={mediaType === 'game' ? 'active' : ''} aria-pressed={mediaType === 'game'} onClick={() => { setMediaType('game'); setSearchQuery(''); }}>Juegos</button>
                                             <button type="button" className={mediaType === 'anime' ? 'active' : ''} aria-pressed={mediaType === 'anime'} onClick={() => { setMediaType('anime'); setSearchQuery(''); }}>Anime</button><button type="button" className={mediaType === 'manga' ? 'active' : ''} aria-pressed={mediaType === 'manga'} onClick={() => { setMediaType('manga'); setSearchQuery(''); }}>Manga</button>
@@ -1152,7 +1303,7 @@ export default function CreateList() {
                                             <input
                                                 className="cl-search-input"
                                                 type="text"
-                                                placeholder={`Buscar ${workType(mediaType).plural.toLowerCase()}…`}
+                                                placeholder={`Buscar ${searchLabel}…`}
                                                 value={searchQuery}
                                                 onChange={e => setSearchQuery(e.target.value)}
                                             />
@@ -1169,7 +1320,7 @@ export default function CreateList() {
                                         </div>
 
                                         <div className="cl-results">
-                                            {searchQuery.trim().length === 0 && !isSearching && searchResults.length > 0 && <div className="cl-results-heading">Más registradas</div>}
+                                            {searchQuery.trim().length === 0 && !isSearching && searchResults.length > 0 && <div className="cl-results-heading">{searchSection === 'character' ? 'Más populares' : 'Más registradas'}</div>}
                                             <div className="cl-results-grid">
                                             {isSearching && Array.from({ length: 9 }, (_, index) => <div className="cl-result-skeleton" key={`result-skeleton-${index}`}><span/><i/><b/></div>)}
                                             {!isSearching && searchQuery.length < 2 && searchResults.length === 0 && (
@@ -1197,12 +1348,14 @@ export default function CreateList() {
                                                 const isAdded = pool.some(p => p.id === itemId)
                                                     || Object.values(content || {}).flat().some(placed => String(placed?.id) === itemId);
                                                 return (
-                                                    <button
+                                                    <DraggableResult
                                                         key={itemId}
+                                                        dragId={`search:${itemId}`}
+                                                        searchItem={item}
                                                         className={`cl-result-item ${isAdded ? 'is-added' : ''}`}
-                                                    onClick={() => !isAdded && handleAddToPool(item)}
+                                                        onClick={() => !isAdded && handleAddToPool(item)}
                                                         disabled={isAdded}
-                                                        title={item.name}
+                                                        title={isAdded ? item.name : `${item.name} · arrástralo a la lista o pulsa para añadirlo`}
                                                     >
                                                         <div className="cl-result-thumb">
                                                             {imgUrl
@@ -1213,7 +1366,7 @@ export default function CreateList() {
                                                         <div className="cl-result-info">
                                                             <span className="cl-result-name">{item.name}</span>
                                                             <div className="cl-result-meta">
-                                                                {!template && <span className="cl-result-year">{{ game: 'Juego', anime: 'Anime', manga: 'Manga' }[itemType]}</span>}
+                                                                {itemType === 'character' ? <span className="cl-result-year">{item.source_title || 'Personaje'}</span> : !template && !sectionMode && <span className="cl-result-year">{{ game: 'Juego', anime: 'Anime', manga: 'Manga' }[itemType]}</span>}
                                                                 {item.release_date && (
                                                                     <span className="cl-result-year">{item.release_date.substring(0, 4)}</span>
                                                                 )}
@@ -1222,7 +1375,7 @@ export default function CreateList() {
                                                         <div className={`cl-result-btn ${isAdded ? 'added' : ''}`}>
                                                             {isAdded ? <IconCheck /> : <IconPlus />}
                                                         </div>
-                                                    </button>
+                                                    </DraggableResult>
                                                 );
                                             })}
                                             </div>
@@ -1265,6 +1418,7 @@ export default function CreateList() {
                         )}
                     </aside>
                 </>
+                </DndContext>
             </div>
 
             {/* ══════════════════════════════════════════
@@ -1311,14 +1465,17 @@ export default function CreateList() {
                                 </div>
                             )}
 
-                            {activeTab === 'search' && (
+                            {activeTab === 'search' && sectionMode && !searchSection && <SearchSections onPick={section => { setSearchSection(section); setSearchQuery(''); }} />}
+                            {activeTab === 'search' && (!sectionMode || searchSection) && (
                                 <>
+                                    {sectionMode && <SectionBack section={searchSection} onBack={() => { setSearchSection(null); setSearchQuery(''); }} />}
+                                        {sectionMode && searchSection === 'character' && <CharacterKindControl value={characterKind} onChange={setCharacterKind} />}
                                     <div className="cl-search-wrap">
                                         <span className="cl-search-icon"><IconSearch /></span>
                                         <input
                                             className="cl-search-input"
                                             type="text"
-                                            placeholder={`Buscar ${workType(mediaType).plural.toLowerCase()}...`}
+                                            placeholder={`Buscar ${searchLabel}...`}
                                             value={searchQuery}
                                             onChange={e => setSearchQuery(e.target.value)}
                                         />
@@ -1401,30 +1558,10 @@ export default function CreateList() {
                 </div>
             )}
 
-            {guestFinishOpen && (
-                <div className="cl-guest-finish-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setGuestFinishOpen(false); }}>
-                    <section className="cl-guest-finish-dialog" role="dialog" aria-modal="true" aria-labelledby="cl-guest-finish-title">
-                        <button type="button" className="cl-guest-finish-close" onClick={() => setGuestFinishOpen(false)} aria-label="Cerrar">×</button>
-                        <p className="cl-guest-finish-eyebrow">LISTA TERMINADA</p>
-                        <h2 id="cl-guest-finish-title">Tu lista está lista</h2>
-                        <p className="cl-guest-finish-intro">Descárgala ahora o crea una cuenta para publicarla en GeekSphere.</p>
-                        <div className="cl-guest-finish-preview">
-                            {guestImageLoading ? <div className="cl-guest-image-state">Generando imagen…</div>
-                                : guestImageUrl ? <img src={guestImageUrl} alt={`Vista previa de ${title}`} />
-                                    : <div className="cl-guest-image-state">{guestImageError || 'La vista previa aparecerá aquí.'}</div>}
-                        </div>
-                        {guestImageError && <p className="cl-guest-image-error" role="alert">{guestImageError}</p>}
-                        <button type="button" className="cl-guest-download-btn" onClick={handleGuestImageDownload} disabled={!guestImageUrl}>Descargar imagen</button>
-                        <div className="cl-guest-share-heading"><span>COMPÁRTELO</span><i /></div>
-                        <button type="button" className="cl-guest-register-btn" onClick={handleGuestRegister}>
-                            <span className="cl-guest-register-icon"><IconPlus /></span>
-                            <span><strong>Crear cuenta</strong><small>Publica tu lista al terminar el registro</small></span>
-                            <span aria-hidden="true">→</span>
-                        </button>
-                        <a className="cl-guest-kofi-link" href="https://ko-fi.com/mixel34" target="_blank" rel="noopener noreferrer">¿Quieres apoyar? <strong>Invítanos a un café en Ko-fi</strong></a>
-                    </section>
-                </div>
-            )}
+            <GuestListShareDialog open={guestFinishOpen} onClose={() => setGuestFinishOpen(false)} title={title}
+                imageUrl={guestImageUrl} imageLoading={guestImageLoading} imageError={guestImageError}
+                filename={`${(title || 'lista').trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.png`}
+                onRegister={handleGuestRegister} />
             {guestFinishOpen && <div className="cl-guest-render-source" ref={guestPreviewRef} aria-hidden="true"><ListPostPreview list={guestPreviewList} /></div>}
         </div>
     );
@@ -1518,7 +1655,7 @@ function SortableItem({ item, onRemove, isRanking = false }) {
             style={style}
             {...attributes}
             {...listeners}
-            className={`cl-item ${isRanking ? 'cl-item-ranking' : ''}`}
+            className={`cl-item ${isRanking ? 'cl-item-ranking' : ''}${isCharacterItem(item) ? ' is-character' : ''}`}
             title={item.name}
         >
             {onRemove && (

@@ -99,12 +99,11 @@ export async function getRecentPosts(limit = 6) {
 
 export async function getHomePosts(limit = 30, authorIds = null, excludedAuthorId = null) {
   if (Array.isArray(authorIds) && !authorIds.length) return []
-  const now = Date.now()
-  const recentCutoff = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
-  const olderCutoff = new Date(now - 30 * 24 * 60 * 60 * 1000).toISOString()
+  const recentCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+  // Sin límite de antigüedad: antes solo entraban los del último mes y, con poca actividad,
+  // el inicio se quedaba casi vacío aunque hubiera publicaciones.
   let request = supabase.from('posts')
     .select(`id, user_id, body, media, contains_spoiler, is_sensitive, spoiler_work_title, created_at, ${POST_MENTIONS}`)
-    .gte('created_at', olderCutoff)
     .order('created_at', { ascending: false })
   if (authorIds) request = request.in('user_id', authorIds)
   if (excludedAuthorId) request = request.neq('user_id', excludedAuthorId)
@@ -117,7 +116,7 @@ export async function getHomePosts(limit = 30, authorIds = null, excludedAuthorI
   const mixed = []
   let recentIndex = 0
   let olderIndex = 0
-  // Keep the feed current while adding a steady sample of posts from earlier in the month.
+  // Lo reciente manda, con una muestra constante de publicaciones anteriores.
   while (mixed.length < limit && (recentIndex < newer.length || olderIndex < older.length)) {
     for (let count = 0; count < 2 && recentIndex < newer.length && mixed.length < limit; count++) mixed.push(newer[recentIndex++])
     if (olderIndex < older.length && mixed.length < limit) mixed.push(older[olderIndex++])
@@ -132,6 +131,14 @@ export async function getHomePosts(limit = 30, authorIds = null, excludedAuthorI
   if (profilesError) throw profilesError
   const profileById = new Map((profiles || []).map(profile => [profile.id, profile]))
   return mixed.map(post => ({ ...post, author: profileById.get(post.user_id) || null }))
+}
+
+/** Cuántos posts ha publicado alguien (todos, fijados incluidos). */
+export async function countPostsByUser(userId) {
+  if (!userId) return 0
+  const { count, error } = await supabase.from('posts').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+  if (error) throw error
+  return count || 0
 }
 
 export async function getPostsByUser(userId, limit = 30) {
@@ -149,6 +156,33 @@ export async function getPostsByUser(userId, limit = 30) {
     .maybeSingle()
   if (profileError) throw profileError
   return (data || []).map(post => ({ ...post, author: author || null }))
+}
+
+// ── Posts fijados en el perfil (profiles.pinned_post_ids, en orden; máximo 3) ──
+export const MAX_PINNED_POSTS = 3
+
+export const pinnedPostIds = profile => (Array.isArray(profile?.pinned_post_ids) ? profile.pinned_post_ids.filter(Boolean) : [])
+
+/** Lista de fijados tras fijar o desfijar un post. Lanza un error si ya hay 3. */
+export function togglePinnedIds(currentIds, postId) {
+  const ids = (currentIds || []).filter(Boolean)
+  if (ids.includes(postId)) return ids.filter(id => id !== postId)
+  if (ids.length >= MAX_PINNED_POSTS) throw new Error(`Solo puedes fijar ${MAX_PINNED_POSTS} posts. Desfija uno antes.`)
+  return [postId, ...ids]
+}
+
+/** Los posts fijados de un perfil, en su orden (los borrados se omiten). */
+export async function getPinnedPosts(profile) {
+  const ids = pinnedPostIds(profile)
+  if (!profile?.id || !ids.length) return []
+  const { data, error } = await supabase.from('posts')
+    .select(`id, user_id, body, media, contains_spoiler, is_sensitive, spoiler_work_title, created_at, ${POST_MENTIONS}`)
+    .eq('user_id', profile.id)
+    .in('id', ids)
+  if (error) throw error
+  const author = { id: profile.id, username: profile.username, display_name: profile.display_name, avatar_url: profile.avatar_url, theme_color: profile.theme_color }
+  const byId = new Map((data || []).map(post => [post.id, { ...post, author }]))
+  return ids.map(id => byId.get(id)).filter(Boolean)
 }
 
 export async function getMorePostsByUser(userId, currentPostId, limit = 5) {

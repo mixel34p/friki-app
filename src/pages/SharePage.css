@@ -137,6 +137,14 @@
 .share-delete-cancel { color: var(--text-secondary); background: rgba(255,255,255,.035); }
 .share-delete-confirm { border-color: rgba(248,113,113,.42) !important; color: #fff; background: #b94350; }
 .share-delete-actions button:disabled { opacity: .55; cursor: wait; }
+.share-template-offer .share-delete-icon { border-color: rgba(20,184,166,.24); color: #2dd4bf; background: rgba(20,184,166,.09); }
+.share-template-primary { border-color: rgba(45,212,191,.45) !important; color: #04211d; background: #14b8a6; }
+.share-template-primary:hover:not(:disabled) { background: #2dd4bf; }
+.share-template-types { display: grid; gap: .45rem; margin-top: 1rem; }
+.share-template-types button { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .7rem .85rem; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; color: var(--text-primary); background: rgba(255,255,255,.035); font: 650 .8rem var(--font-sans); text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.share-template-types button:hover:not(:disabled) { border-color: rgba(45,212,191,.35); background: rgba(20,184,166,.08); }
+.share-template-types button:disabled { opacity: .55; cursor: wait; }
+.share-template-types small { color: var(--text-muted); font: 500 .72rem var(--font-sans); }
 @keyframes shareDeleteFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shareDeleteIn { from { opacity: 0; transform: translateY(7px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .share-composer.is-review-composer .share-composer-input { min-width: 0; width: 100%; }

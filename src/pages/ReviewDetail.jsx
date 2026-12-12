@@ -3,7 +3,6 @@ import { isMangaCover } from '../lib/artworkExport'
 import useSystemBarColor from '../hooks/useSystemBarColor'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { FaFacebookF, FaRedditAlien, FaTelegram, FaWhatsapp, FaXTwitter } from 'react-icons/fa6'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import DefaultAvatar from '../components/DefaultAvatar'
@@ -11,17 +10,24 @@ import { supabase } from '../lib/supabase'
 import { getAccentTextColor, getVisibleAccentColor } from '../lib/colorContrast'
 import { formatRelativeDate } from '../lib/formatRelativeDate'
 import { navigateBackOrHome } from '../lib/navigation'
-import { navigatePwaRoute, signalPwaRouteReady } from '../lib/pwaRouteTransition'
+import { signalPwaRouteReady } from '../lib/pwaRouteTransition'
 import { addLibraryReviewComment, deleteLibraryReviewComment, getLibraryReview, getLibraryReviewComments, updateLibraryReviewComment } from '../lib/libraryReviewService'
 import { getWorkLog } from '../lib/libraryService'
 import LoadingSpinner from '../components/LoadingSpinner'
-import LogModal from '../components/LogModal'
+import WorkLogDialog from '../components/WorkLogDialog'
+import { ensureRegistered } from '../lib/logCatalogService'
 import ReviewLikeButton from '../components/ReviewLikeButton'
 import SpoilerNotice from '../components/reviews/SpoilerNotice'
 import useAutoResizeTextarea from '../hooks/useAutoResizeTextarea'
 import SEO from '../components/SEO'
+import SendDialog from '../components/SendDialog'
 import '../components/LibraryGrid.css'
+import RepostButton from '../components/RepostButton'
 import './ReviewDetail.css'
+import useMentionAutocomplete from '../hooks/useMentionAutocomplete'
+import MentionSuggestions from '../components/MentionSuggestions'
+import MentionText from '../components/MentionText'
+import useMentionProfiles from '../hooks/useMentionProfiles'
 
 function ReviewStars({ rating }) {
   const value = rating == null ? 0 : Math.max(0, Math.min(5, Number(rating)))
@@ -61,7 +67,7 @@ function getReviewShareCover(url) {
   if (!url) return null
   let source = url.startsWith('//') ? `https:${url}` : url
   if (source.includes('images.igdb.com')) source = source.replace(/t_[a-z0-9_]+/i, 't_cover_big').replace(/t_thumb/i, 't_cover_big')
-  if (/anilist\.co/i.test(source)) source = source.replace('/cover/medium/', '/cover/large/')
+  if (/anilist\.co/i.test(source)) source = source.replace(/\/cover\/medium\/(bx\d)/, '/cover/large/$1')
   return source
 }
 
@@ -365,6 +371,9 @@ export default function ReviewDetail() {
   const [comments, setComments] = useState([])
   const [commentText, setCommentText] = useState('')
   const commentInputRef = useRef(null)
+  // @menciones al escribir comentarios y como enlaces al leerlos.
+  const commentMentions = useMentionAutocomplete({ inputRef: commentInputRef, value: commentText, onValueChange: setCommentText, maxLength: 300, userId: user?.id })
+  const commentMentionProfiles = useMentionProfiles(comments.map(comment => comment.content || ''))
   useEffect(() => { if (!loading) signalPwaRouteReady(`/reviews/${reviewId}`) }, [loading, reviewId])
   const [commentsLoading, setCommentsLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -373,6 +382,7 @@ export default function ReviewDetail() {
   const [showSpoiler, setShowSpoiler] = useState(false)
   const [showFullReview, setShowFullReview] = useState(false)
   const [existingLog, setExistingLog] = useState(null)
+  const [logJustRegistered, setLogJustRegistered] = useState(false)
   const [showLogModal, setShowLogModal] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [shareCopied, setShareCopied] = useState(false)
@@ -623,21 +633,23 @@ export default function ReviewDetail() {
       navigate('/onboarding')
       return
     }
-    navigatePwaRoute(navigate, '/share', { state: { reviewWork: {
-      id: review.work_id,
-      type: review.work_type,
-      title: workName || 'Obra',
-      image: workCover,
-    } } })
+    // Sin registro: se registra ya y el menú se abre para añadir nota o reseña.
+    if (!existingLog) {
+      ensureRegistered(user.id, review.work_type, review.work_id)
+        .then(entry => { setExistingLog(entry); setLogJustRegistered(true); setShowLogModal(true) })
+        .catch(() => {})
+      return
+    }
+    setLogJustRegistered(false)
+    setShowLogModal(true)
   }
 
   const handleLogSaved = savedLog => {
     setExistingLog(savedLog)
-    setShowLogModal(false)
   }
   const commentComposer = user && currentProfile && <form className={`review-comment-form${isStandalonePwa ? ' pwa-comment-composer' : ''}`} style={isStandalonePwa ? { '--comment-accent': currentProfile.theme_color || 'var(--brand-primary)', '--comment-accent-ink': getAccentTextColor(currentProfile.theme_color || '#14b8a6') } : undefined} onSubmit={handleSubmit}>
     <ProfileAvatar profile={currentProfile} size="small" />
-    <label className="review-comment-input-wrap"><textarea ref={commentInputRef} aria-label="Escribe un comentario" value={commentText} onChange={event => setCommentText(event.target.value)} maxLength={300} rows={1} placeholder="Escribe un comentario…" /></label>
+    <label className="review-comment-input-wrap mention-input-wrap"><textarea ref={commentInputRef} aria-label="Escribe un comentario" value={commentText} {...commentMentions.inputProps} maxLength={300} rows={1} placeholder="Escribe un comentario…" /><MentionSuggestions autocomplete={commentMentions} above /></label>
     <button type="submit" disabled={!commentText.trim() || submitting} aria-label={isStandalonePwa ? (submitting ? 'Enviando comentario' : 'Enviar comentario') : undefined}>{isStandalonePwa ? <><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg><span>{submitting ? 'Enviando…' : 'Enviar'}</span></> : submitting ? 'Enviando…' : 'Comentar'}</button>
   </form>
 
@@ -698,9 +710,7 @@ export default function ReviewDetail() {
           <ReviewLikeButton entryId={review.id} />
           <span className="review-post-action-spacer" />
           <SaveButton type="review" targetId={review.id} />
-          <button type="button" className="review-post-action upcoming" disabled title="Repostear estará disponible próximamente">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg>Repostear
-          </button>
+          <RepostButton type="review" targetId={review.id} />
           <button type="button" className="review-post-action review-share-trigger" onClick={() => setShareOpen(true)} aria-label="Compartir review">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg>Compartir
           </button>
@@ -726,7 +736,7 @@ export default function ReviewDetail() {
                       <div><button type="button" onClick={() => { setEditingCommentId(null); setEditingText('') }}>Cancelar</button><button type="submit" disabled={!editingText.trim() || savingCommentEdit}>{savingCommentEdit ? 'Guardando…' : 'Guardar'}</button></div>
                     </form>
                   ) : <>
-                    <p>{comment.content}</p>
+                    <p><MentionText text={comment.content} mentions={commentMentionProfiles} /></p>
                     <div className="review-comment-actions">
                       {user && <button type="button" onClick={() => { setReplyTo(comment); setCommentText('') }}>Responder</button>}
                       {isOwnComment && <>
@@ -749,49 +759,24 @@ export default function ReviewDetail() {
       </section>
       {pendingDelete && <div className="review-comment-undo-toast" role="status"><span>Comentario borrado</span><button type="button" onClick={handleUndoDelete}>Deshacer</button></div>}
       </article>
-      {shareOpen && createPortal((
-        <div className={`review-share-overlay${isStandalonePwa ? ' pwa-prompt-overlay' : ''}`} onClick={() => setShareOpen(false)}>
-          <section className="review-share-dialog" style={{ '--review-page-accent': pageAccent }} role="dialog" aria-modal="true" aria-labelledby="review-share-title" onClick={event => event.stopPropagation()}>
-            <header className="review-share-heading">
-              <div><span className="review-share-eyebrow">COMPARTIR REVIEW</span><h2 id="review-share-title">Una opinión que merece compartirse</h2></div>
-              <button className="review-share-close" type="button" onClick={() => setShareOpen(false)} aria-label="Cerrar menú de compartir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
-            </header>
-            <div className="review-share-preview">
-              <div className="review-share-preview-cover">{shareCover && <img src={shareCover} alt="" />}</div>
-              <div className="review-share-preview-copy">
-                <div className="review-share-preview-author"><ProfileAvatar profile={author} size="small" /><span>{authorName}<small>@{author?.username || 'usuario'}</small></span></div>
-                <strong>{workName || 'Review'}</strong>
-                <span>{{ game: 'Videojuego', anime: 'Anime', manga: 'Manga' }[review.work_type]}{workYear ? ` · ${workYear}` : ''}</span>
-                <ReviewStars rating={review.rating} />
-              </div>
-            </div>
-            <button className="review-share-link" type="button" onClick={copyReviewLink} aria-label="Copiar enlace de la review">
-              <span>{shareCopied ? 'ENLACE COPIADO' : 'ENLACE DE LA REVIEW'}</span><strong>{shareUrl}</strong>
-              <i>{shareCopied ? '✓' : '↗'}</i>
-            </button>
-            <div className="review-share-section-label">Compartir directamente</div>
-            <div className="review-share-networks">
-              <a className="whatsapp" href={`https://wa.me/?text=${encodedShareTitle}%20${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaWhatsapp /></b><span>WhatsApp</span></a>
-              <a className="x-twitter" href={`https://twitter.com/intent/tweet?text=${encodedShareTitle}&url=${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaXTwitter /></b><span>X</span></a>
-              <a className="telegram" href={`https://t.me/share/url?url=${encodedShareUrl}&text=${encodedShareTitle}`} target="_blank" rel="noreferrer"><b><FaTelegram /></b><span>Telegram</span></a>
-              <a className="reddit" href={`https://www.reddit.com/submit?url=${encodedShareUrl}&title=${encodedShareTitle}`} target="_blank" rel="noreferrer"><b><FaRedditAlien /></b><span>Reddit</span></a>
-              <a className="facebook" href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`} target="_blank" rel="noreferrer"><b><FaFacebookF /></b><span>Facebook</span></a>
-            </div>
-            <div className="review-share-divider" />
-            <button className="review-share-download" type="button" onClick={downloadReviewImage} disabled={shareBusy}>
-              <span className="review-share-download-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg></span>
-              <span><strong>{shareBusy ? 'Preparando imagen…' : 'Descargar imagen'}</strong><small>Una tarjeta con la portada, nota y tu reseña</small></span>
-              <svg className="review-share-download-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
-          </section>
-        </div>
-      ), document.body)}
-      {showLogModal && <LogModal
-        isOpen={showLogModal}
+      <SendDialog open={shareOpen} onClose={() => setShareOpen(false)} accent={pageAccent}
+        item={{
+          kind: 'review', id: String(review.id), path: `/reviews/${review.id}`, title: workName || '', image: shareCover,
+          shareText: `${workName || 'Una obra'}${Number(review.rating) > 0 ? ` · ★ ${String(review.rating).replace('.', ',')}` : ''}\nLa review de ${authorName} en GeekSphere`,
+        }}
+        image={{
+          filename: `review-${String(workName || 'obra').trim().toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.png`,
+          create: () => createReviewShareImage({
+            authorName, username: author?.username, avatarUrl: author?.avatar_url, accent: pageAccent, workName, workYear,
+            workType: review.work_type, coverUrl: shareCover, rating: review.rating, reviewText,
+          }),
+        }} />
+      {showLogModal && <WorkLogDialog
         onClose={() => setShowLogModal(false)}
-        work={{ id: review.work_id, type: review.work_type, title: workName, image: workCover, banner_url: review.work?.banner_url }}
-        existingLog={existingLog}
-        onSaveComplete={handleLogSaved}
+        work={{ id: review.work_id, type: review.work_type, title: workName || 'Obra', image: workCover }}
+        entry={existingLog}
+        justRegistered={logJustRegistered}
+        onChange={handleLogSaved}
       />}
     </main>
   )

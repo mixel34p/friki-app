@@ -135,6 +135,104 @@ async function syncAnime(ids: number[]) {
     return toInsert
 }
 
+// Personajes de AniList → tabla characters. Id corto «a123» (anime) / «m123» (manga) según su obra principal.
+async function syncCharacters(ids: number[]) {
+    if (!ids.length) return []
+    const query = `
+        query ($ids: [Int], $perPage: Int) {
+          Page (page: 1, perPage: $perPage) {
+            characters (id_in: $ids) {
+              id
+              name { full native userPreferred alternative }
+              image { large medium }
+              description(asHtml: false)
+              favourites
+              media (perPage: 1, sort: [POPULARITY_DESC]) { nodes { id type title { romaji english userPreferred } } }
+            }
+          }
+        }
+    `
+    const res = await fetch('https://graphql.anilist.co', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ query, variables: { ids, perPage: ids.length } })
+    })
+    if (!res.ok) throw new Error('AniList fetch failed')
+    const { data } = await res.json()
+    const list = data?.Page?.characters || []
+    const now = new Date().toISOString()
+
+    const toInsert = list.map((c: any) => {
+        const media = c.media?.nodes?.[0]
+        const kind = media?.type === 'MANGA' ? 'manga' : 'anime'
+        return {
+            id: `${kind === 'manga' ? 'm' : 'a'}${c.id}`,
+            source: 'anilist',
+            source_id: c.id,
+            kind,
+            name: c.name?.userPreferred || c.name?.full || c.name?.native || 'Personaje',
+            native_name: c.name?.native || null,
+            alternative_names: (c.name?.alternative || []).filter(Boolean).slice(0, 20),
+            image_url: c.image?.large || c.image?.medium || null,
+            description: c.description ? String(c.description).slice(0, 4000) : null,
+            source_title: media?.title?.userPreferred || media?.title?.english || media?.title?.romaji || null,
+            source_work_id: media?.id ? String(media.id) : null,
+            favourites: c.favourites || 0,
+            synced_at: now,
+        }
+    })
+
+    // Si AniList cambia la obra principal, el id corto cambia: se quita la fila vieja del mismo personaje.
+    if (toInsert.length) {
+        const { error: cleanError } = await supabase.from('characters').delete()
+            .eq('source', 'anilist').in('source_id', toInsert.map((c: any) => c.source_id))
+            .not('id', 'in', `(${toInsert.map((c: any) => c.id).join(',')})`)
+        if (cleanError) throw cleanError
+    }
+    const { error } = await supabase.from('characters').upsert(toInsert, { onConflict: 'id' })
+    if (error) throw error
+    return toInsert
+}
+
+// Personajes de videojuegos (IGDB) → tabla characters con id «g123».
+async function syncGameCharacters(ids: number[]) {
+    if (!ids.length) return []
+    const token = await getTwitchToken()
+    const res = await fetch('https://api.igdb.com/v4/characters', {
+        method: 'POST',
+        headers: { 'Client-ID': TWITCH_CLIENT_ID, 'Authorization': `Bearer ${token}`, 'Content-Type': 'text/plain' },
+        body: `fields id, name, akas, description, mug_shot.url, games.id, games.name, games.total_rating_count; where id = (${ids.join(',')}); limit ${ids.length};`
+    })
+    if (!res.ok) throw new Error('IGDB fetch failed')
+    const list = await res.json()
+    const now = new Date().toISOString()
+
+    const toInsert = list.map((c: any) => {
+        const games = (c.games || []).filter((g: any) => g?.name)
+        const main = [...games].sort((a: any, b: any) => (b.total_rating_count || 0) - (a.total_rating_count || 0))[0]
+        return {
+            id: `g${c.id}`,
+            source: 'igdb',
+            source_id: c.id,
+            kind: 'game',
+            name: c.name || 'Personaje',
+            native_name: null,
+            alternative_names: (c.akas || []).filter(Boolean).slice(0, 20),
+            image_url: c.mug_shot?.url ? 'https:' + c.mug_shot.url.replace('t_thumb', 't_cover_big') : null,
+            description: c.description ? String(c.description).slice(0, 4000) : null,
+            source_title: main?.name || null,
+            source_work_id: main?.id ? String(main.id) : null,
+            // IGDB no tiene favoritos: popularidad = suma de valoraciones de sus juegos.
+            favourites: games.reduce((sum: number, g: any) => sum + (g.total_rating_count || 0), 0),
+            synced_at: now,
+        }
+    })
+
+    const { error } = await supabase.from('characters').upsert(toInsert, { onConflict: 'id' })
+    if (error) throw error
+    return toInsert
+}
+
 serve(async (req) => {
     const corsHeaders = {
         'Access-Control-Allow-Origin': '*',
@@ -151,7 +249,7 @@ serve(async (req) => {
         if (authError || !user) throw new Error('Unauthorized')
 
         const { type, ids } = await req.json()
-        if (!['game', 'anime', 'manga'].includes(type) || !Array.isArray(ids) || !ids.length || ids.length > 50) throw new Error('Invalid body')
+        if (!['game', 'anime', 'manga', 'character', 'game_character'].includes(type) || !Array.isArray(ids) || !ids.length || ids.length > 50) throw new Error('Invalid body')
         if (type === 'manga') ids.forEach(parseMangaIdentity)
         else if (!ids.every((id: unknown) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0)) throw new Error('Invalid IDs')
         const { data: allowed, error: quotaError } = await supabase.rpc('take_manga_quota', { bucket_key: 'secure-sync:' + user.id, max_hits: 30, window_seconds: 60 })
@@ -161,6 +259,8 @@ serve(async (req) => {
         let result = []
         if (type === 'game') result = await syncGames(ids)
         else if (type === 'anime') result = await syncAnime(ids)
+        else if (type === 'character') result = await syncCharacters(ids)
+        else if (type === 'game_character') result = await syncGameCharacters(ids)
         else if (type === 'manga') {
             // Manga search already imports server-verified rows. Never fetch arbitrary client metadata.
             const { data, error } = await supabase.from('manga').select('id').in('id', [...new Set(ids)])

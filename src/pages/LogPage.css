@@ -1,0 +1,1168 @@
+/* /log — registrar obras: buscador + modo, categorías, cuadrícula y minimenús. Estilo de las páginas de la app. */
+.lp-page {
+    max-width: 1180px;
+}
+
+.lp-page.has-selection-bar {
+    padding-bottom: 120px;
+}
+
+.lp-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px 24px;
+    margin-bottom: 22px;
+}
+
+/* Tipo de obra (Anime · Juegos · Manga) */
+.lp-types {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-secondary);
+}
+
+.lp-types a {
+    padding: 0.45rem 1rem;
+    border-radius: 99px;
+    color: var(--text-secondary);
+    font: 600 0.82rem var(--font-sans);
+    text-decoration: none;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lp-types a:hover {
+    color: var(--text-primary);
+}
+
+.lp-types a.active {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.lp-header h1 {
+    margin: 0;
+    font: 720 1.7rem/1.15 var(--font-display);
+    letter-spacing: -0.035em;
+}
+
+.lp-header p {
+    margin: 0.35rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+}
+
+/* ── Buscador + Una/Varias ── */
+.lp-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.lp-search {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 0.65rem;
+    height: 46px;
+    padding: 0 0.6rem 0 1rem;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-secondary);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lp-search:focus-within {
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
+}
+
+.lp-search > svg {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.lp-search input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.95rem;
+    outline: 0;
+}
+
+.lp-search input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.lp-search-clear {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.lp-search-clear svg,
+.lp-icon-button svg,
+.lp-date-clear svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.lp-mode {
+    position: relative;
+    display: inline-grid;
+    flex: 0 0 auto;
+    grid-template-columns: 1fr 1fr;
+    height: 46px;
+    padding: 4px;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-secondary);
+}
+
+.lp-mode-indicator {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    width: calc(50% - 4px);
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--brand-primary) 16%, var(--bg-tertiary));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 45%, transparent);
+    transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.lp-mode.is-multi .lp-mode-indicator {
+    transform: translateX(100%);
+}
+
+.lp-mode button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 78px;
+    padding: 0 16px;
+    border: 0;
+    background: none;
+    color: var(--text-secondary);
+    font: 600 0.82rem var(--font-sans);
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.lp-mode button.active {
+    color: var(--text-primary);
+}
+
+/* ── Categorías ── */
+.lp-categories {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin-bottom: 22px;
+    padding: 2px 0 6px;
+    scrollbar-width: none;
+}
+
+.lp-categories::-webkit-scrollbar {
+    display: none;
+}
+
+.lp-categories button {
+    display: inline-flex;
+    min-height: 38px;
+    flex: 0 0 auto;
+    align-items: center;
+    padding: 0 15px;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font: 600 0.8rem var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.lp-categories button:hover {
+    color: var(--text-primary);
+}
+
+.lp-categories button.active {
+    border-color: color-mix(in srgb, var(--brand-primary) 42%, var(--border-default));
+    background: color-mix(in srgb, var(--brand-primary) 12%, var(--bg-secondary));
+    color: var(--text-primary);
+}
+
+.lp-section-title {
+    margin: 0 0 14px;
+    color: var(--text-secondary);
+    font: 600 0.78rem var(--font-sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* ── Cuadrícula ── */
+.lp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+    gap: 22px 14px;
+}
+
+.lp-card {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lp-card-cover {
+    position: relative;
+    display: block;
+    aspect-ratio: 2 / 3;
+    margin-bottom: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lp-card-cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: filter 0.2s ease;
+}
+
+.lp-card-fallback {
+    display: grid;
+    height: 100%;
+    place-items: center;
+    padding: 0.6rem;
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    text-align: center;
+}
+
+.lp-card:hover .lp-card-cover,
+.lp-card:focus-visible .lp-card-cover {
+    border-color: var(--border-strong);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.6);
+    transform: translateY(-3px);
+}
+
+.lp-card:focus-visible {
+    outline: 0;
+}
+
+.lp-card-title {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.lp-card-year {
+    color: var(--text-muted);
+    font-size: 0.76rem;
+}
+
+/* Registradas: tick verde arriba a la izquierda y la nota abajo */
+.lp-card.is-registered .lp-card-cover {
+    border-color: color-mix(in srgb, var(--brand-primary) 55%, transparent);
+}
+
+.lp-card-registered {
+    position: absolute;
+    top: 7px;
+    left: 7px;
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--brand-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    color: #071412;
+}
+
+.lp-card-registered svg,
+.lp-dialog-status svg,
+.lp-toast svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.lp-card-rating {
+    position: absolute;
+    bottom: 7px;
+    left: 7px;
+    padding: 2px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 99px;
+    background: rgba(8, 8, 8, 0.8);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+/* Modo «Varias»: círculo arriba a la derecha; al seleccionar, número de orden y borde */
+.lp-card-select {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    color: #071412;
+    font-size: 0.72rem;
+    font-weight: 800;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.lp-card-select.is-on {
+    border-color: var(--brand-primary);
+    background: var(--brand-primary);
+    transform: scale(1.06);
+}
+
+.lp-card.is-selected .lp-card-cover {
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 35%, transparent), 0 10px 22px rgba(0, 0, 0, 0.6);
+}
+
+.lp-card.is-selected .lp-card-cover img {
+    filter: brightness(0.7);
+}
+
+.lp-card.is-busy .lp-card-cover img {
+    filter: brightness(0.5);
+}
+
+.lp-card-spinner {
+    position: absolute;
+    inset: 0;
+    width: 28px;
+    height: 28px;
+    margin: auto;
+    border: 3px solid rgba(255, 255, 255, 0.25);
+    border-top-color: var(--brand-primary);
+    border-radius: 50%;
+    animation: lp-spin 0.8s linear infinite;
+}
+
+.lp-card.is-skeleton {
+    cursor: default;
+}
+
+.lp-card.is-skeleton .lp-card-cover,
+.lp-skeleton-line {
+    border-color: transparent;
+    background: linear-gradient(100deg, rgba(255, 255, 255, 0.045) 20%, rgba(255, 255, 255, 0.11) 45%, rgba(255, 255, 255, 0.045) 70%);
+    background-size: 220% 100%;
+    box-shadow: none;
+    animation: lp-shimmer 1.45s ease-in-out infinite;
+}
+
+.lp-skeleton-line {
+    display: block;
+    width: 85%;
+    height: 11px;
+    margin-top: 3px;
+    border-radius: 4px;
+}
+
+.lp-skeleton-line.is-short {
+    width: 40%;
+}
+
+.lp-sentinel {
+    position: relative;
+    height: 80px;
+}
+
+.lp-state {
+    display: grid;
+    justify-items: center;
+    gap: 12px;
+    padding: 48px 16px;
+    border: 1px dashed var(--border-default);
+    border-radius: var(--radius-xl);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.lp-state p {
+    margin: 0;
+}
+
+.lp-state button {
+    padding: 0.5rem 1.2rem;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* ── Barra de selección ── */
+.lp-selection-bar {
+    position: fixed;
+    z-index: 1150;
+    bottom: 24px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100vw - 32px);
+    padding: 8px 8px 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+    backdrop-filter: blur(14px);
+    box-shadow: var(--shadow-xl);
+    transform: translateX(-50%);
+    animation: lp-bar-in 0.25s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.lp-selection-covers {
+    display: flex;
+}
+
+.lp-selection-covers span {
+    width: 28px;
+    height: 40px;
+    overflow: hidden;
+    border: 2px solid var(--bg-elevated);
+    border-radius: 5px;
+    background: var(--bg-tertiary);
+}
+
+.lp-selection-covers span + span {
+    margin-left: -12px;
+}
+
+.lp-selection-covers img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.lp-selection-count {
+    margin-right: 4px;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* ── Botones comunes ── */
+.lp-primary,
+.lp-ghost,
+.lp-danger {
+    min-height: 40px;
+    padding: 0 1.2rem;
+    border-radius: 99px;
+    font: 700 0.86rem var(--font-sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: filter 0.2s ease, background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.lp-primary {
+    border: 0;
+    background: var(--brand-primary);
+    color: #071412;
+}
+
+.lp-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.lp-ghost {
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.lp-ghost:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.lp-danger {
+    border: 0;
+    background: var(--error);
+    color: #fff;
+}
+
+.lp-primary:disabled,
+.lp-ghost:disabled,
+.lp-danger:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.lp-icon-button {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 34px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border-default);
+    border-radius: 50%;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.lp-icon-button:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.lp-icon-button.is-small {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+}
+
+.lp-icon-button:disabled {
+    opacity: 0.5;
+}
+
+/* ── Minimenú y minipantalla ── */
+.lp-layer {
+    position: fixed;
+    z-index: 11000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(6px);
+    animation: lp-fade 0.18s ease;
+}
+
+.lp-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    width: min(500px, 100%);
+    max-height: calc(100vh - 40px);
+    padding: 20px;
+    overflow-y: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-2xl);
+    background: #121214;
+    box-shadow: var(--shadow-xl);
+    animation: lp-pop 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.lp-dialog-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+}
+
+.lp-dialog-cover {
+    width: 68px;
+    height: 102px;
+    flex: 0 0 68px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.lp-dialog-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.lp-dialog-info {
+    display: grid;
+    flex: 1;
+    gap: 4px;
+    min-width: 0;
+}
+
+.lp-dialog-info h2 {
+    margin: 0;
+    font: 700 1.15rem/1.2 var(--font-display);
+    letter-spacing: -0.02em;
+}
+
+.lp-dialog-info small {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.lp-dialog-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    width: fit-content;
+    padding: 3px 9px 3px 7px;
+    border-radius: 99px;
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.lp-dialog-status.is-new {
+    background: color-mix(in srgb, var(--brand-primary) 16%, transparent);
+    color: var(--brand-primary);
+}
+
+.lp-dialog-status svg {
+    width: 12px;
+    height: 12px;
+}
+
+.lp-dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-default);
+}
+
+.lp-remove {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: 600 0.82rem var(--font-sans);
+    cursor: pointer;
+    transition: color 0.2s ease;
+}
+
+.lp-remove svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.lp-remove:hover {
+    color: var(--error);
+}
+
+.lp-remove-confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 0.82rem;
+}
+
+.lp-remove-confirm .lp-danger,
+.lp-remove-confirm .lp-ghost {
+    min-height: 32px;
+    padding: 0 0.85rem;
+    font-size: 0.78rem;
+}
+
+.lp-error {
+    margin: 0;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--error) 45%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: #fecaca;
+    font-size: 0.82rem;
+}
+
+/* ── Campos ── */
+.lp-fields {
+    display: grid;
+    gap: 20px;
+}
+
+.lp-field {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+}
+
+.lp-label {
+    color: var(--text-secondary);
+    font: 600 0.72rem var(--font-sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.lp-label small {
+    margin-left: 4px;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+/* Estrellas */
+.lp-stars {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.lp-stars-row {
+    display: flex;
+    gap: 4px;
+}
+
+.lp-star {
+    position: relative;
+    width: var(--star);
+    height: var(--star);
+    transition: transform 0.12s ease;
+}
+
+.lp-star:hover {
+    transform: scale(1.08);
+}
+
+.lp-star svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.lp-star-base {
+    fill: rgba(255, 255, 255, 0.08);
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 1;
+    stroke-linejoin: round;
+}
+
+.lp-star-fill {
+    fill: var(--brand-primary);
+    filter: drop-shadow(0 0 6px color-mix(in srgb, var(--brand-primary) 45%, transparent));
+}
+
+.lp-star-hit {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.lp-star-hit.is-left { left: 0; }
+.lp-star-hit.is-right { right: 0; }
+
+.lp-star-hit:focus-visible {
+    border-radius: 4px;
+    outline: 2px solid var(--brand-primary);
+}
+
+.lp-stars-value {
+    min-width: 2.4em;
+    padding: 4px 11px;
+    border: 1px solid color-mix(in srgb, var(--brand-primary) 40%, var(--border-default));
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--brand-primary) 12%, transparent);
+    color: var(--text-primary);
+    font: 700 0.9rem var(--font-display);
+    text-align: center;
+}
+
+.lp-stars-value.is-empty {
+    border-color: var(--border-default);
+    background: transparent;
+    color: var(--text-muted);
+    font: 500 0.8rem var(--font-sans);
+}
+
+/* Fecha: pastillas Hoy / Ayer / otra fecha */
+.lp-date-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+
+.lp-date-chips > button,
+.lp-date-pick {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    padding: 0 14px;
+    border: 1px solid var(--border-default);
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font: 600 0.8rem var(--font-sans);
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.lp-date-chips > button:hover,
+.lp-date-pick:hover {
+    color: var(--text-primary);
+}
+
+.lp-date-chips > button.active,
+.lp-date-pick.active {
+    border-color: color-mix(in srgb, var(--brand-primary) 42%, var(--border-default));
+    background: color-mix(in srgb, var(--brand-primary) 12%, var(--bg-secondary));
+    color: var(--text-primary);
+}
+
+.lp-date-pick {
+    padding: 0 6px 0 12px;
+}
+
+.lp-date-pick input {
+    height: 34px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    color-scheme: dark;
+    font: inherit;
+    outline: 0;
+    cursor: pointer;
+}
+
+.lp-date-chips > button.lp-date-none {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.lp-date-chips > button.lp-date-none:hover {
+    color: var(--text-primary);
+}
+
+/* Reseña: crece con el texto */
+.lp-review {
+    width: 100%;
+    min-height: 92px;
+    max-height: 46vh;
+    padding: 0.8rem 1rem;
+    overflow-y: auto;
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    resize: none;
+    outline: 0;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lp-review::placeholder {
+    color: var(--text-muted);
+}
+
+.lp-review:focus {
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 18%, transparent);
+}
+
+/* Interruptor de spoilers */
+.lp-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    width: fit-content;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+}
+
+.lp-switch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.lp-switch-track {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    flex: 0 0 36px;
+    border-radius: 99px;
+    background: var(--bg-hover);
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lp-switch-track span {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.lp-switch.is-on {
+    color: var(--text-primary);
+}
+
+.lp-switch.is-on .lp-switch-track {
+    background: var(--error);
+    box-shadow: none;
+}
+
+.lp-switch.is-on .lp-switch-track span {
+    background: #fff;
+    transform: translateX(16px);
+}
+
+.lp-switch input:focus-visible + .lp-switch-track {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+}
+
+/* Compacto («Varias») */
+.lp-fields.is-compact {
+    grid-template-columns: auto 1fr;
+    gap: 14px 22px;
+}
+
+.lp-fields.is-compact .lp-field:last-child {
+    grid-column: 1 / -1;
+}
+
+.lp-fields.is-compact .lp-review {
+    min-height: 64px;
+}
+
+/* ── «Varias»: lista ── */
+.lp-dialog--bulk {
+    width: min(760px, 100%);
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+}
+
+.lp-bulk-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--border-default);
+}
+
+.lp-bulk-head h2 {
+    margin: 0;
+    font: 700 1.15rem/1.2 var(--font-display);
+    letter-spacing: -0.02em;
+}
+
+.lp-bulk-head small {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.lp-bulk-list {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0 20px;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.lp-bulk-item {
+    display: flex;
+    gap: 16px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.lp-bulk-item:last-child {
+    border-bottom: 0;
+}
+
+.lp-bulk-cover {
+    width: 84px;
+    height: 126px;
+    flex: 0 0 84px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--bg-tertiary);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.lp-bulk-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.lp-bulk-body {
+    display: grid;
+    flex: 1;
+    gap: 12px;
+    min-width: 0;
+}
+
+.lp-bulk-title {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.lp-bulk-title > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.lp-bulk-title strong {
+    font-size: 0.98rem;
+    line-height: 1.25;
+}
+
+.lp-bulk-title small {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.lp-dialog--bulk .lp-error {
+    margin: 0 20px 12px;
+}
+
+.lp-dialog--bulk .lp-dialog-foot {
+    padding: 14px 20px;
+    background: rgba(0, 0, 0, 0.3);
+}
+
+.lp-bulk-progress {
+    color: var(--text-muted);
+    font-size: 0.82rem;
+}
+
+.lp-bulk-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* ── Aviso ── */
+.lp-toast {
+    position: fixed;
+    z-index: 11100;
+    bottom: 96px;
+    left: 50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border: 1px solid var(--border-strong);
+    border-radius: 99px;
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-lg);
+    color: var(--text-primary);
+    font-size: 0.86rem;
+    font-weight: 600;
+    transform: translateX(-50%);
+    animation: lp-bar-in 0.25s ease;
+}
+
+.lp-toast svg {
+    color: var(--brand-primary);
+}
+
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+@keyframes lp-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes lp-fade { from { opacity: 0; } }
+@keyframes lp-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+@keyframes lp-bar-in { from { opacity: 0; transform: translate(-50%, 14px); } }
+
+@media (max-width: 640px) {
+    .lp-toolbar { flex-wrap: wrap; }
+    .lp-search { flex-basis: 100%; }
+    .lp-mode { width: 100%; }
+    .lp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
+    .lp-selection-covers, .lp-selection-count { display: none; }
+    .lp-bulk-cover { width: 64px; height: 96px; flex-basis: 64px; }
+    .lp-fields.is-compact { grid-template-columns: 1fr; }
+    .lp-stars { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lp-layer, .lp-dialog, .lp-selection-bar, .lp-toast, .lp-mode-indicator { animation: none; transition: none; }
+}

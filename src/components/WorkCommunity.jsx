@@ -1,6 +1,6 @@
 import SaveButton from './SaveButton'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link, useLocation, useNavigationType } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { getWorkRatings, getWorkReviews } from '../lib/libraryService'
 import { formatRelativeDate } from '../lib/formatRelativeDate'
 import DefaultAvatar from './DefaultAvatar'
@@ -22,11 +22,20 @@ function AuthorAvatar({ author, className }) {
 
 function WorkReview({ review }) {
   const [revealed, setRevealed] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const navigate = useNavigate()
   const author = review.profiles
   const text = (review.review_text || '').trim()
-  const excerpt = !expanded && text.length > 340 ? `${text.slice(0, 340)}…` : text
-  return <article className="work-review">
+  // Toda la reseña lleva a su página; aquí solo un extracto.
+  const excerpt = text.length > 340 ? `${text.slice(0, 340).trimEnd()}…` : text
+  const href = `/reviews/${review.id}`
+  const open = event => {
+    if (event.defaultPrevented || event.target.closest('a, button, input, textarea')) return
+    if (window.getSelection?.()?.toString()) return
+    if (event.metaKey || event.ctrlKey) { window.open(href, '_blank'); return }
+    navigate(href)
+  }
+  const keys = event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); navigate(href) } }
+  return <article className="work-review" role="link" tabIndex={0} aria-label={`Abrir la review de ${author?.display_name || author?.username || 'usuario'}`} onClick={open} onKeyDown={keys}>
     <header className="work-review-header">
       {author?.username ? <Link className="work-review-author" to={`/profile/${author.username}`}>
         <AuthorAvatar author={author} className="work-review-avatar" />
@@ -35,11 +44,8 @@ function WorkReview({ review }) {
       <time dateTime={review.created_at}>{formatRelativeDate(review.created_at)}</time>
     </header>
     {review.rating != null && <div className="work-review-score"><WorkStars rating={Number(review.rating)} /><span>{score(review.rating)}</span></div>}
-    {review.contains_spoiler && !revealed ? <SpoilerNotice text={excerpt} onReveal={() => setRevealed(true)} /> : <>
-      <p className="work-review-text">{excerpt}</p>
-      {text.length > 340 && <button type="button" className="work-text-button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Leer menos' : 'Leer más'}</button>}
-    </>}
-    <footer><ReviewLikeButton entryId={review.id} /><SaveButton type="review" targetId={review.id} /><Link to={`/reviews/${review.id}`}>Comentarios <span aria-hidden="true">→</span></Link></footer>
+    {review.contains_spoiler && !revealed ? <SpoilerNotice text={excerpt} onReveal={() => setRevealed(true)} /> : <p className="work-review-text">{excerpt}</p>}
+    <footer><ReviewLikeButton entryId={review.id} /><SaveButton type="review" targetId={review.id} className="review-post-action work-review-save" /></footer>
   </article>
 }
 

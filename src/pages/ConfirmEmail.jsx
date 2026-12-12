@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import SEO from '../components/SEO'
+import AuthShell from '../components/AuthShell'
 import './Auth.css'
 
 export default function ConfirmEmail() {
@@ -56,11 +57,7 @@ export default function ConfirmEmail() {
     return (
         <div className="auth-page auth-register-page auth-flow-page">
             <SEO title="Confirma tu correo" description="Confirma tu cuenta de GeekSphere." />
-            <div className="register-composition">
-                <header className="register-hero">
-                    <Link to="/home" className="register-mark" aria-label="Volver a GeekSphere"><img src="/icons/logo.png" alt="" /></Link>
-                    <h1>Tu esfera de gustos,<br /><span>en un solo lugar.</span></h1>
-                </header>
+            <AuthShell>
 
                 <section className="register-form-section auth-flow-section" aria-labelledby="confirm-email-title">
                     <span className="auth-flow-success-icon auth-flow-mail-icon" aria-hidden="true">
@@ -76,7 +73,7 @@ export default function ConfirmEmail() {
                     <button type="button" className="auth-submit" onClick={handleContinue} disabled={loading || continuing}>{loading ? 'Comprobando sesión…' : continuing ? 'Continuando…' : 'Ya lo he confirmado'}</button>
                     {!loading && !continuing && <div className="auth-card-footer"><span>¿No tienes una sesión confirmada?</span><Link to="/login">Inicia sesión</Link></div>}
                 </section>
-            </div>
+            </AuthShell>
         </div>
     )
 }

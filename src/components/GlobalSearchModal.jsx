@@ -7,7 +7,8 @@ import MangaAvailability from './MangaAvailability'
 import { getWorkLog } from '../lib/libraryService'
 import { useAuth } from '../context/AuthContext'
 import LoadingSpinner from './LoadingSpinner'
-import LogModal from './LogModal'
+import WorkLogDialog from './WorkLogDialog'
+import { ensureRegistered } from '../lib/logCatalogService'
 import './GlobalSearchModal.css'
 
 const ResultGrid = memo(({ results, type, pendingSelection, onSelect, onResultClick }) => {
@@ -60,6 +61,7 @@ export default function GlobalSearchModal({ isOpen, onClose, onSelect }) {
     const [selectedWork, setSelectedWork] = useState(null)
     const [existingLog, setExistingLog] = useState(null)
     const [logModalOpen, setLogModalOpen] = useState(false)
+    const [justRegistered, setJustRegistered] = useState(false)
     
     // Multi-select state
     const [pendingSelection, setPendingSelection] = useState([])
@@ -144,11 +146,19 @@ export default function GlobalSearchModal({ isOpen, onClose, onSelect }) {
         
         setSelectedWork(work)
         
-        if (user) {
-            const log = await getWorkLog(user.id, work.id, work.type)
+        // Igual que en el resto de la web: se registra al elegirla y el menú queda para nota y reseña.
+        const log = await getWorkLog(user.id, work.id, work.type)
+        if (log) {
             setExistingLog(log)
+            setJustRegistered(false)
+        } else {
+            try {
+                setExistingLog(await ensureRegistered(user.id, work.type, work.id))
+                setJustRegistered(true)
+            } catch {
+                return
+            }
         }
-        
         setLogModalOpen(true)
     }, [type, onSelect, user, profile, onClose, navigate]);
 
@@ -225,18 +235,12 @@ export default function GlobalSearchModal({ isOpen, onClose, onSelect }) {
             </div>
             
             {logModalOpen && selectedWork && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 10005, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <LogModal 
-                        isOpen={true} 
-                        onClose={() => setLogModalOpen(false)}
-                        work={selectedWork}
-                        existingLog={existingLog}
-                        onSaveComplete={() => {
-                            setLogModalOpen(false)
-                            handleClose()
-                        }}
-                    />
-                </div>
+                <WorkLogDialog
+                    onClose={() => { setLogModalOpen(false); handleClose() }}
+                    work={{ id: selectedWork.id, type: selectedWork.type, title: selectedWork.title || selectedWork.name, image: selectedWork.image || selectedWork.image_url || selectedWork.cover_url, year: selectedWork.year || '' }}
+                    entry={existingLog}
+                    justRegistered={justRegistered}
+                />
             )}
         </>
     ), document.body)
